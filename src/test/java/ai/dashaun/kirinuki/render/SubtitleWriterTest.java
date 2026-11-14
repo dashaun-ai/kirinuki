@@ -11,6 +11,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
@@ -29,6 +31,59 @@ class SubtitleWriterTest {
     @TempDir
     Path directory;
 
+    @ParameterizedTest
+    @ValueSource(strings = {"static", "fade", "pop", "slide", "karaoke"})
+    void should_write_valid_ass_for_every_caption_template(String template) throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", template));
+
+        assertThat(subtitles)
+                .startsWith("[Script Info]")
+                .contains("[V4+ Styles]", "[Events]", "Dialogue: 0,0:00:00.00,0:00:06.00,Default");
+    }
+
+    @Test
+    void should_default_to_pop_captions() {
+        assertThat(properties(Map.of()).render().captionTemplate()).isEqualTo("pop");
+    }
+
+    @Test
+    void should_add_fade_animation() throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", "fade"));
+
+        assertThat(subtitles).contains("{\\fad(150,150)}Hello world. Next bit");
+    }
+
+    @Test
+    void should_add_pop_animation() throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", "pop"));
+
+        assertThat(subtitles).contains(
+                "{\\fscx80\\fscy80\\t(0,120,\\fscx110\\fscy110)\\t(120,200,\\fscx100\\fscy100)}Hello world. Next bit");
+    }
+
+    @Test
+    void should_add_slide_animation() throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", "slide"));
+
+        assertThat(subtitles).contains("{\\move(540,1760,540,1720,0,200)}Hello world. Next bit");
+    }
+
+    @Test
+    void should_add_karaoke_timing_to_each_word() throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", "karaoke"));
+
+        assertThat(subtitles).contains("{\\k50}Hello{\\k50} world.{\\k50} Next{\\k50} bit");
+    }
+
+    @Test
+    void should_leave_static_captions_without_animation_tags() throws IOException {
+        String subtitles = write(WORDS, 0.0, 6.0, Map.of("kirinuki.pipeline.render.caption-template", "static"));
+
+        assertThat(subtitles)
+                .contains(",Hello world. Next bit")
+                .doesNotContain("\\fad(", "\\fscx", "\\t(", "\\move(", "{\\k");
+    }
+
     @Test
     void should_write_one_dialogue_line_per_word_group() throws IOException {
         String subtitles = write(WORDS, 0.4, 5.7, Map.of("kirinuki.pipeline.render.words-per-caption", 2));
@@ -38,21 +93,27 @@ class SubtitleWriterTest {
 
     @Test
     void should_rebase_caption_timings_onto_the_clip_start() throws IOException {
-        String subtitles = write(WORDS, 0.4, 5.7, Map.of("kirinuki.pipeline.render.words-per-caption", 2));
+        String subtitles = write(WORDS, 0.4, 5.7, Map.of(
+                "kirinuki.pipeline.render.words-per-caption", 2,
+                "kirinuki.pipeline.render.caption-template", "static"));
 
         assertThat(subtitles).contains("Dialogue: 0,0:00:04.60,0:00:05.30,Default,,0,0,0,,Next bit");
     }
 
     @Test
     void should_clamp_a_caption_that_runs_past_the_clip_end() throws IOException {
-        String subtitles = write(WORDS, 0.0, 5.7, Map.of("kirinuki.pipeline.render.words-per-caption", 4));
+        String subtitles = write(WORDS, 0.0, 5.7, Map.of(
+                "kirinuki.pipeline.render.words-per-caption", 4,
+                "kirinuki.pipeline.render.caption-template", "static"));
 
         assertThat(subtitles).contains("Dialogue: 0,0:00:00.00,0:00:05.70,Default,,0,0,0,,Hello world. Next bit");
     }
 
     @Test
     void should_drop_words_that_fall_outside_the_clip_window() throws IOException {
-        String subtitles = write(WORDS, 4.9, 6.1, Map.of("kirinuki.pipeline.render.words-per-caption", 4));
+        String subtitles = write(WORDS, 4.9, 6.1, Map.of(
+                "kirinuki.pipeline.render.words-per-caption", 4,
+                "kirinuki.pipeline.render.caption-template", "static"));
 
         assertThat(subtitles).contains(",Next bit").doesNotContain("Hello");
     }
@@ -78,6 +139,15 @@ class SubtitleWriterTest {
         String subtitles = write(List.of(new Word(" two\nlines", 0.0, 1.0)), 0.0, 1.0, Map.of());
 
         assertThat(subtitles).contains(",two lines");
+    }
+
+    @Test
+    void should_not_add_backslashes_before_commas() throws IOException {
+        String subtitles = write(List.of(
+                new Word(" Hello,", 0.0, 0.5),
+                new Word(" world.", 0.5, 1.0)), 0.0, 1.0, Map.of());
+
+        assertThat(subtitles).contains(",Hello, world.").doesNotContain("\\,");
     }
 
     @Test
@@ -121,8 +191,11 @@ class SubtitleWriterTest {
 
     private String write(List<Word> words, double clipStart, double clipEnd, Map<String, Object> configuration)
             throws IOException {
+        Map<String, Object> settings = new java.util.HashMap<>(configuration);
+        settings.putIfAbsent("kirinuki.pipeline.render.words-per-caption", 4);
+        settings.putIfAbsent("kirinuki.pipeline.render.caption-template", "static");
         Path target = directory.resolve("subtitles.ass");
-        new SubtitleWriter(properties(configuration)).write(words, clipStart, clipEnd, target);
+        new SubtitleWriter(properties(settings)).write(words, clipStart, clipEnd, target);
         return Files.readString(target);
     }
 

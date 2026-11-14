@@ -22,6 +22,12 @@ public class RoiPlanner {
 
     public Optional<FramingPlan> plan(ScreenAnalysis screen, FaceTracks faces, List<Word> words, double clipStart,
             double clipEnd, MediaProfile profile, KirinukiPipelineProperties properties) {
+        return plan(screen, faces, words, clipStart, clipEnd, profile, properties, SpeakerSegments.empty());
+    }
+
+    public Optional<FramingPlan> plan(ScreenAnalysis screen, FaceTracks faces, List<Word> words, double clipStart,
+            double clipEnd, MediaProfile profile, KirinukiPipelineProperties properties,
+            SpeakerSegments speakerSegments) {
         if (screen != null && screen.hasCode() && screen.screenRegion() != null && profile != null) {
             return planForCode(screen.screenRegion(), clipStart, clipEnd, profile, properties);
         }
@@ -31,13 +37,13 @@ public class RoiPlanner {
         String framing = properties.render().framing();
         if ("active-speaker".equals(framing)) {
             return dominantSpeakerSelector.select(faces.tracks(), words, clipStart, clipEnd,
-                    faces.frameWidth(), faces.frameHeight(), properties.render().reframe())
+                    faces.frameWidth(), faces.frameHeight(), properties.render().reframe(), speakerSegments)
                     .map(region -> FramingPlan.single(region.width(), region.height(),
                             new SpeakerSegment(clipStart, clipEnd, region.x(), region.y())));
         }
         if ("follow-speaker".equals(framing) || "content-aware".equals(framing)) {
             return dominantSpeakerSelector.plan(faces.tracks(), words, clipStart, clipEnd,
-                    faces.frameWidth(), faces.frameHeight(), properties.render().reframe());
+                    faces.frameWidth(), faces.frameHeight(), properties.render().reframe(), speakerSegments);
         }
         return Optional.empty();
     }

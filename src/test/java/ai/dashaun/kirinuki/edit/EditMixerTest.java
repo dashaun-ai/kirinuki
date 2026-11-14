@@ -33,13 +33,14 @@ class EditMixerTest {
                 new KirinukiPipelineProperties.Media("ffmpeg", Duration.ofMinutes(5)),
                 null, null, null, null,
                 new KirinukiPipelineProperties.Render("blur-fill", 480, 270, 1.0, 28, "ultrafast", 3, "Arial", 78,
-                        false, 200, Duration.ofMillis(400), Duration.ofMillis(600),
+                        false, 200, "pop", Duration.ofMillis(400), Duration.ofMillis(600),
                         Duration.ofMillis(1200), 30, Duration.ofMinutes(5),
-                        new KirinukiPipelineProperties.Render.Reframe(3.0, 1.25, 480, 480, 8, 0.05)),
+                        new KirinukiPipelineProperties.Render.Reframe(3.0, 1.25, 480, 480, 8, 0.05),
+                        new KirinukiPipelineProperties.Render.JumpCuts(false, 0.3, 0.5, 0.15)),
                 null, null, null, null,
                 new KirinukiPipelineProperties.Edit(true, true, 3, "spring", "llama4:latest", 0.4, 2048, 0.8, 6, 12,
-                        0.6, null, null, null, null, null, null, Renderer.HYBRID, true, Duration.ofMinutes(30)),
-                null);
+                        0.6, null, null, null, null, null, null, null, Renderer.HYBRID, true, Duration.ofMinutes(30)),
+                null, null);
         ProcessRunner processRunner = new ProcessRunner();
         mixer = new EditMixer(processRunner, properties);
         source = directory.resolve("source.mp4");

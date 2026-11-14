@@ -33,6 +33,19 @@ class DominantSpeakerSelectorTest {
     }
 
     @Test
+    void should_prefer_the_speaker_identified_by_diarization() {
+        List<FaceTrack> tracks = List.of(
+                new FaceTrack(1, List.of(sample(10.0, 250, 550, 200, 5.0))),
+                new FaceTrack(2, List.of(sample(10.0, 1450, 550, 200, 1.0))));
+        SpeakerSegments speakers = new SpeakerSegments(List.of(
+                new ai.dashaun.kirinuki.vision.SpeakerSegment(9.0, 13.0, 1, 0.5)));
+
+        Optional<Region> region = selector.select(tracks, words(), 9.0, 13.0, 1920, 1080, REFRAME, speakers);
+
+        assertThat(region).contains(new Region(1150, 213, 600, 750));
+    }
+
+    @Test
     void should_clamp_the_region_into_the_frame_when_the_speaker_is_at_the_right_edge() {
         List<FaceTrack> tracks = List.of(
                 new FaceTrack(1, List.of(sample(10.0, 1850, 550, 200, 5.0))));

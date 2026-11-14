@@ -39,13 +39,16 @@ class DesignedEditRendererTest {
                 new KirinukiPipelineProperties.Media("ffmpeg", java.time.Duration.ofMinutes(5)),
                 null, null, null, null,
                 new KirinukiPipelineProperties.Render("blur-fill", 1080, 1920, 1.0, 28, "ultrafast", 3, "Arial", 78,
-                        false, 200, java.time.Duration.ofMillis(400), java.time.Duration.ofMillis(600),
+                        false, 200, "pop", java.time.Duration.ofMillis(400), java.time.Duration.ofMillis(600),
                         java.time.Duration.ofMillis(1200), 30, java.time.Duration.ofMinutes(5),
-                        new KirinukiPipelineProperties.Render.Reframe(3.0, 1.25, 480, 480, 8, 0.05)),
+                        new KirinukiPipelineProperties.Render.Reframe(3.0, 1.25, 480, 480, 8, 0.05),
+                        new KirinukiPipelineProperties.Render.JumpCuts(false, 0.3, 0.5, 0.15)),
                 null, null, null, null,
                 new KirinukiPipelineProperties.Edit(true, true, 3, "spring", "llama4:latest", 0.4, 2048, 0.8, 6, 12,
-                        0.6, null, null, null, null, null, null, Renderer.HYBRID, true, Duration.ofMinutes(30)),
-                null);
+                        0.6, null, null, null, null, null, null,
+                        new KirinukiPipelineProperties.Edit.BRoll(directory.resolve("broll").toString(),
+                                Duration.ofDays(30), 50), Renderer.HYBRID, true, Duration.ofMinutes(30)),
+                null, null);
         JsonMapper objectMapper = new JsonMapper();
         SubtitleWriter subtitleWriter = new SubtitleWriter(properties);
         ProcessRunner processRunner = new ProcessRunner();
@@ -53,7 +56,8 @@ class DesignedEditRendererTest {
         KineticRenderer kineticRenderer = new KineticRenderer(processRunner, properties);
         renderer = new DesignedEditRenderer(properties, processRunner, new TranscriptReader(objectMapper),
                 subtitleWriter, List.of(sourceLayout), kineticRenderer, objectMapper,
-                new EditMixer(processRunner, properties));
+                new EditMixer(processRunner, properties), new BRollLibrary(properties),
+                new BRollRenderer(processRunner));
         source = directory.resolve("source.mp4");
         transcript = directory.resolve("transcript.json");
         createSourceVideo();
@@ -99,13 +103,38 @@ class DesignedEditRendererTest {
         ScoredCandidate scored = new ScoredCandidate(new Candidate(1, 0.0, 5.0, 0, 0, "hello world"),
                 new CandidateScore(8, 8, 8, 8, List.of(), "reason"), 80);
         EditPlan plan = new EditPlan(1, "spring", List.of(
-                new Shot(0, 2, ShotBlock.SOURCE, null, null, null, null, null, null, null, null, null, null, null,
+                new Shot(0, 2, ShotBlock.SOURCE, null, null, null, null, null, 1.04, null, null, null, null, null,
                         null),
                 new Shot(2, 4, ShotBlock.SLAM, "SLAM", null, null, null, null, null, null, null, null, null, null,
                         null),
                 new Shot(4, 5, ShotBlock.OUTRO, "Thanks", null, null, null, null, null, null, null, null, null, null,
                         null)), List.of());
         Path output = directory.resolve("designed").resolve("designed.mp4");
+
+        renderer.render(source, transcript, scored, plan, "Test Title", output);
+
+        assertThat(output).exists();
+        assertThat(Files.size(output)).isGreaterThan(0);
+    }
+
+    @Test
+    void should_render_image_shot_from_local_broll_library() throws IOException {
+        assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
+        Path broll = directory.resolve("broll");
+        Files.createDirectories(broll);
+        Path asset = broll.resolve("city-skyline.png");
+        new ProcessRunner().run("ffmpeg", List.of("ffmpeg",
+                "-y",
+                "-f", "lavfi",
+                "-i", "testsrc=size=640x360:rate=1",
+                "-frames:v", "1",
+                asset.toString()), Duration.ofMinutes(1));
+        ScoredCandidate scored = new ScoredCandidate(new Candidate(1, 0.0, 2.0, 0, 0, "hello world"),
+                new CandidateScore(8, 8, 8, 8, List.of(), "reason"), 80);
+        Shot shot = new Shot(0, 2, ShotBlock.IMAGE, null, null, null, null, "city skyline", null, null, null, null,
+                null, null, null);
+        EditPlan plan = new EditPlan(1, "spring", List.of(shot), List.of());
+        Path output = directory.resolve("designed").resolve("broll.mp4");
 
         renderer.render(source, transcript, scored, plan, "Test Title", output);
 

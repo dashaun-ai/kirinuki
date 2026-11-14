@@ -14,7 +14,8 @@ public class CandidateScoreClient {
 
     private static final String SYSTEM = """
             You rate a short-form clip candidate cut from a long tech video, for platforms like
-            TikTok, Reels, Shorts, LinkedIn and X. Judge only the transcript text you are given.
+            TikTok, Reels, Shorts, LinkedIn and X. Judge the transcript together with the visual and audio features.
+            Weigh visual interest, speaker presence, code visibility, and pacing when assigning scores.
 
             Score each dimension 0-10:
             - hook: does the opening line grab attention
@@ -57,9 +58,26 @@ public class CandidateScoreClient {
     }
 
     @Retryable(maxRetries = 2, delay = 500)
-    public CandidateScore score(Candidate candidate, String videoTitle) {
+    public CandidateScore score(Candidate candidate, CandidateFeatures features, String videoTitle) {
+        String user = """
+                Video title: %s
+
+                Candidate transcript:
+                %s
+
+                Candidate features:
+                {
+                  "faceCount": %d,
+                  "motion": %s,
+                  "codeOnScreen": %s,
+                  "sceneChanges": %d,
+                  "silenceRatio": %s,
+                  "speakerCount": %d
+                }
+                """.formatted(videoTitle, candidate.text(), features.faceCount(), features.motion(),
+                features.codeOnScreen(), features.sceneChanges(), features.silenceRatio(), features.speakerCount());
         return chatClient.prompt()
-                .user("Video title: %s%n%nCandidate transcript:%n%s".formatted(videoTitle, candidate.text()))
+                .user(user)
                 .call()
                 .entity(CandidateScore.class);
     }

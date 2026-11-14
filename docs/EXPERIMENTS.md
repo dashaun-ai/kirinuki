@@ -295,6 +295,67 @@ here are tuned for light sources and may need re-tuning for a dark-themed record
 
 ---
 
+## X10 — Designed-edit validation on a real technical interview
+
+Issue #38 uses `storage/c00f4845-6046-46fb-83c7-06336e5f3434/source.mp4`, a 36-minute technical
+interview with two speakers, screen-shared diagrams and a Java two-sum implementation. The comparison
+window is clip 4 (`741.08–799.04s`). All three outputs are 1080×1920 H.264/AAC at 30fps:
+
+| Variant | File | Duration | Size |
+|---|---|---:|---:|
+| Source-only | `clips/clip-4.mp4` | 57.97s | 1.95 MB |
+| FFmpeg designed edit | `storage/_scratch/issue-38/clip-4-ffmpeg.mp4` | 55.57s | 2.04 MB |
+| Hybrid designed edit | `storage/_scratch/issue-38/clip-4-hybrid.mp4` | 55.50s | 9.07 MB |
+
+`storage/_scratch/issue-38/comparison-at-34s.jpg` shows all three variants at the kinetic transition.
+
+The two designed outputs are shorter because `EditMixer` applies a 0.2s crossfade at each of the eleven
+shot boundaries. The hybrid replaces the interview-framework explanation with a Shenghua timeline and
+uses the `@your_javaguy` brand. New renders no longer show the old visible `\` before caption punctuation.
+
+Defects found by rendering and inspecting frames:
+
+1. Punch-ins calculated crop dimensions from the vertical canvas rather than the scaled source. Any zoom
+   above 1.0 could request a crop taller than a landscape frame and abort FFmpeg. `SourceLayout`,
+   `DialogueLayout` and the fallback path in `DesignedEditRenderer` now crop relative to `iw`/`ih` and
+   preserve aspect ratio. Landscape-source regression coverage was added.
+2. `ScreenAnalyzer` examined only the first ten frames and then took the median code score, so code after
+   an introduction was invisible. It now samples across the whole video and accepts the strongest sample.
+   The full-screen IDE threshold was calibrated from 0.020 to 0.010 using real code, diagram and problem
+   statement frames. The real Java window is detected; the other two remain non-code.
+3. The kinetic defaults pointed at a non-existent `shenghua/skill` directory and then used the fictional
+   Northwind example kit. The defaults now point at the installed `skills/shenghua` directory and the
+   existing `@your_javaguy` kit.
+4. `DIALOGUE_2UP` required two motion-selected active speakers and otherwise discarded the available face
+   tracks. On the real interview, motion tracking selected one speaker throughout a two-person exchange.
+   Both dialogue layouts now select from face tracks actually present in the shot and use activity only to
+   prioritize the main speaker.
+5. `DIALOGUE_3UP` filled thumbnails only from active speakers, and its 2.8x face margin crossed gallery
+   tile boundaries. It now fills available panels from present tracks and uses a tighter 1.6x margin for
+   the main and thumbnail crops, keeping neighboring faces out.
+
+Two public recordings supplied the missing real-face coverage:
+
+| Layout | Source and window | Output | Result |
+|---|---|---|---|
+| `DIALOGUE_2UP` | [freeCodeCamp mock interview](https://youtu.be/1qw5ITr3k9E), 90–110s of the five-minute preview | `storage/_scratch/issue-38/dialogue-real-automatic/dialogue-2up.mp4` | Two real tracks rendered automatically; 20.07s, 3.21 MB |
+| `DIALOGUE_3UP` | [Jakarta EE 10 roundtable](https://youtu.be/_2cEG27ADEw), first 20s of the preview starting at 300s | `storage/_scratch/issue-38/dialogue-three-real-tight/dialogue-3up.mp4` | Main speaker plus two thumbnails rendered from a six-person gallery; 20.00s, 2.85 MB |
+
+Both outputs are 1080×1920 H.264/AAC at 30fps with matching audio/video durations and clean full decodes.
+Representative frames were inspected throughout each clip. The three-person source is intentionally a 360p
+validation download, so its upscale is pixelated; this is source resolution, not crop leakage or a render
+failure. Regression tests cover single-active-speaker two-up selection, three-panel filling and gallery
+row containment.
+
+The final hybrid was rendered and inspected at eight points across the clip. After the dialogue fixes,
+clean verification passed with 333 unit tests and 47 integration tests.
+
+Remaining acceptance check: drive the prepared copy of the original technical interview through the
+application pipeline after the user starts the app. The original recording has two voices but no usable
+face tracks, which is why the two public recordings above were needed for dialogue coverage.
+
+---
+
 ## Blocked, not scheduled
 
 **ROI crop instead of centre crop.** Needs a region of interest to track, and a code screencast has no

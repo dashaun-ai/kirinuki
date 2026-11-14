@@ -32,7 +32,7 @@ public class ScreenAnalyzer {
     private static final int GRID = 12;
     private static final double EDGE_THRESHOLD = 0.04;
     private static final double CHANGE_THRESHOLD = 0.08;
-    private static final double CODE_THRESHOLD = 0.02;
+    private static final double CODE_THRESHOLD = 0.01;
     private static final int MAX_WIDTH = 1920;
 
     private final ProcessRunner processRunner;
@@ -241,7 +241,8 @@ public class ScreenAnalyzer {
     private boolean hasCodeLikeContent(List<Mat> frames, ScreenRegion region) {
         List<Double> scores = new ArrayList<>();
         int limit = Math.min(frames.size(), 10);
-        for (int index = 0; index < limit; index++) {
+        for (int sample = 0; sample < limit; sample++) {
+            int index = limit == 1 ? 0 : sample * (frames.size() - 1) / (limit - 1);
             Mat crop = cropRegion(frames.get(index), region);
             Mat gray = new Mat();
             Mat edges = new Mat();
@@ -255,11 +256,7 @@ public class ScreenAnalyzer {
                 crop.release();
             }
         }
-        if (scores.isEmpty()) {
-            return false;
-        }
-        scores.sort(Comparator.naturalOrder());
-        return median(scores.stream().mapToDouble(Double::doubleValue).sorted().toArray()) > CODE_THRESHOLD;
+        return scores.stream().mapToDouble(Double::doubleValue).max().orElse(0.0) > CODE_THRESHOLD;
     }
 
     private double horizontalEdgeScore(Mat edges) {

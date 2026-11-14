@@ -67,6 +67,6 @@ class DashboardControllerTest {
 
     private KirinukiPipelineProperties.Edit editConfig(Renderer renderer, boolean multiSpeaker) {
         return new KirinukiPipelineProperties.Edit(true, true, 3, "spring", "llama4:latest", 0.4, 2048, 0.8, 6, 12,
-                0.6, null, null, null, null, null, null, renderer, multiSpeaker, Duration.ofMinutes(30));
+                0.6, null, null, null, null, null, null, null, renderer, multiSpeaker, Duration.ofMinutes(30));
     }
 }

@@ -3,6 +3,7 @@ package ai.dashaun.kirinuki.pipeline.stage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +30,7 @@ import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
 import ai.dashaun.kirinuki.publish.PublishableClip;
 import ai.dashaun.kirinuki.publish.Publisher;
+import ai.dashaun.kirinuki.publish.SocialPublisher;
 import ai.dashaun.kirinuki.render.Clip;
 import ai.dashaun.kirinuki.review.ClipReview;
 import ai.dashaun.kirinuki.review.ClipReviewRepository;
@@ -56,6 +58,9 @@ class PublishStageTest {
     @Mock
     private Publisher publisher;
 
+    @Mock
+    private SocialPublisher socialPublisher;
+
     private final ObjectMapper objectMapper = new JsonMapper();
 
     private PublishStage stage;
@@ -65,7 +70,7 @@ class PublishStageTest {
 
     @BeforeEach
     void setUp() {
-        stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, objectMapper);
+        stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, List.of(), objectMapper);
     }
 
     @SuppressWarnings("unchecked")
@@ -111,6 +116,59 @@ class PublishStageTest {
 
         verify(publisher, never()).publish(any(), any(), any());
         assertThat(manifestTemp).hasContent("[]");
+    }
+
+    @Test
+    void calls_enabled_social_publisher_and_records_success() throws Exception {
+        Path manifest = prepareSocialPublishing();
+        when(socialPublisher.enabled()).thenReturn(true);
+        when(socialPublisher.platform()).thenReturn("TikTok");
+
+        stage.run(video());
+
+        verify(socialPublisher).publish(any(), any(), any());
+        assertThat(objectMapper.readTree(Files.readString(manifest)).path("social").path("TikTok").get(0)
+                .path("status").asText()).isEqualTo("PUBLISHED");
+    }
+
+    @Test
+    void social_failure_does_not_fail_local_publishing() throws Exception {
+        Path manifest = prepareSocialPublishing();
+        when(socialPublisher.enabled()).thenReturn(true);
+        when(socialPublisher.platform()).thenReturn("TikTok");
+        doThrow(new RuntimeException("unavailable")).when(socialPublisher).publish(any(), any(), any());
+
+        stage.run(video());
+
+        verify(publisher).publish(any(), any(), eq(manifest));
+        assertThat(objectMapper.readTree(Files.readString(manifest)).path("social").path("TikTok").get(0)
+                .path("status").asText()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void skips_disabled_social_publisher() throws Exception {
+        Path manifest = prepareSocialPublishing();
+        when(socialPublisher.enabled()).thenReturn(false);
+
+        stage.run(video());
+
+        verify(socialPublisher, never()).publish(any(), any(), any());
+        assertThat(objectMapper.readTree(Files.readString(manifest)).path("social").isEmpty()).isTrue();
+    }
+
+    private Path prepareSocialPublishing() throws Exception {
+        Path source = tempDir.resolve("clip-1.mp4");
+        Files.writeString(source, "video");
+        Path manifest = tempDir.resolve("published.part.json");
+        stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, List.of(socialPublisher),
+                objectMapper);
+        when(properties.publish()).thenReturn(new KirinukiPipelineProperties.Publish(tempDir.toString(), true));
+        when(storageService.temporaryFor(VIDEO_ID_STRING, Artifacts.PUBLISHED)).thenReturn(manifest);
+        when(storageService.resolve(VIDEO_ID_STRING, Artifacts.CLIPS)).thenReturn(writeClips());
+        when(storageService.resolve(VIDEO_ID_STRING, Artifacts.CLIP_DIRECTORY + "/clip-1.mp4")).thenReturn(source);
+        when(clipReviewRepository.findByVideoIdAndStatusOrderByClipIndex(VIDEO_ID, ReviewStatus.APPROVED))
+                .thenReturn(List.of(approvedRow(1)));
+        return manifest;
     }
 
     private Video video() {

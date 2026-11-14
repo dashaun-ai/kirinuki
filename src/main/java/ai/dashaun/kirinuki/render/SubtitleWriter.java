@@ -39,8 +39,11 @@ public class SubtitleWriter {
             if (uppercase) {
                 text = text.toUpperCase(Locale.ROOT);
             }
-            ass.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%n".formatted(timestamp(start), timestamp(end),
-                    escapeAssText(text)));
+            String captionText = "karaoke".equals(properties.render().captionTemplate())
+                    ? karaokeText(caption, uppercase)
+                    : escapeAssText(text);
+            ass.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s%n".formatted(timestamp(start), timestamp(end),
+                    animationPrefix(), captionText));
         }
         try {
             Files.writeString(target, ass.toString());
@@ -58,12 +61,46 @@ public class SubtitleWriter {
         return captions;
     }
 
+    private String animationPrefix() {
+        KirinukiPipelineProperties.Render render = properties.render();
+        return switch (render.captionTemplate()) {
+            case "static", "karaoke" -> "";
+            case "fade" -> "{\\fad(150,150)}";
+            case "pop" -> "{\\fscx80\\fscy80\\t(0,120,\\fscx110\\fscy110)\\t(120,200,\\fscx100\\fscy100)}";
+            case "slide" -> {
+                int x = render.width() / 2;
+                int y = render.height() - render.subtitleMarginBottom();
+                yield "{\\move(%d,%d,%d,%d,0,200)}".formatted(x, y + 40, x, y);
+            }
+            default -> throw new IllegalArgumentException("Unsupported caption template: " + render.captionTemplate());
+        };
+    }
+
+    private String karaokeText(List<Word> caption, boolean uppercase) {
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; index < caption.size(); index++) {
+            Word word = caption.get(index);
+            String wordText = word.text();
+            if (uppercase) {
+                wordText = wordText.toUpperCase(Locale.ROOT);
+            }
+            if (index == 0) {
+                wordText = wordText.stripLeading();
+            }
+            if (index == caption.size() - 1) {
+                wordText = wordText.stripTrailing();
+            }
+            long duration = Math.max(1, Math.round((word.end() - word.start()) * 100));
+            text.append("{\\k%d}".formatted(duration)).append(escapeAssText(wordText));
+        }
+        return text.toString();
+    }
+
     private String escapeAssText(String text) {
         return text
                 .replace("\\", "\\\\")
                 .replace("{", "\\{")
                 .replace("}", "\\}")
-                .replace(",", "\\,")
                 .replace("\n", " ");
     }
 
@@ -76,8 +113,8 @@ public class SubtitleWriter {
                 PlayResY: %d
 
                 [V4+ Styles]
-                Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-                Style: Default,%s,%d,&H00FFFFFF,&H00000000,&H80000000,-1,4,2,2,60,60,%d,1
+                Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+                Style: Default,%s,%d,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,4,2,2,60,60,%d,1
 
                 [Events]
                 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

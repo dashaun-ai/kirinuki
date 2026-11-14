@@ -45,8 +45,10 @@ content, and the review dashboard edits/approves/regenerates them.
 - `PipelineRecovery` re-drives on startup by filtering `PipelineStatus.isResumable()`. Idempotency
   comes from skip-if-artifact-exists inside the orchestrator, not from the recovery scan.
 - Stages in order: `DownloadStage` → `MediaPreparationStage` →
-  (`TranscriptionStage` ∥ `SceneExtractionStage` ∥ `AudioExtractionStage`, all three on
-  `FEATURE_EXTRACTION`) → `CandidateGenerationStage` → `ScoreCandidatesStage` → `RenderClipsStage` →
+  (`TranscriptionStage` ∥ `SceneExtractionStage` ∥ `AudioExtractionStage` ∥ `FaceExtractionStage`,
+  all four on `FEATURE_EXTRACTION`) → (`SceneAnalysisStage` ∥ `SpeakerDiarizationStage`,
+  both on `SCENE_ANALYSIS`) → `CandidateGenerationStage` →
+  `ScoreCandidatesStage` → `RenderClipsStage` →
   `ContentGenerationStage`.
 - Artifacts are written to a `.part` file and atomically committed by the orchestrator, so a killed
   subprocess never leaves a truncated file that `exists()` would trust. The marker goes **before** the
@@ -59,8 +61,9 @@ content, and the review dashboard edits/approves/regenerates them.
 - Scoring: one candidate per LLM call via `ChatClient` (the model stays config, never in Java). The
   model returns sub-scores only; `overallScore` is a weighted sum computed in `CandidateScorer`, so
   ranking is explainable and tunable via `scoring.weights`. Four dimensions — hook, educationalValue,
-  emotion, virality. **Visual interest was removed**: it cannot be judged from a transcript, and the
-  structured-output schema kept asking for it however the prompt was worded.
+  emotion, virality. Per-candidate face, motion, code, scene-change, silence and speaker-count features
+  enrich the prompt when their artifacts exist; missing artifacts fall back to empty features. Visual
+  interest informs those scores but is not a separate structured-output dimension.
 - Content generation is per clip and must never drop one — a failed call writes a blank `ClipContent`
   carrying the clip's suggested platforms, because `ReviewService` seeds review rows from
   `content.json` and a missing entry makes a rendered clip invisible forever.
@@ -119,9 +122,10 @@ Known limitation regardless: the source is a 720p screen-share, so a 9:16 crop g
 to 1080×1920. Centre-cropping slices code in half (proven), so the renderer uses a blurred fill with
 the video occupying ~40% of the frame. `render.zoom` trades dead space for cropped edges.
 
-Publishing is **M6**, not M4 — `READY_TO_PUBLISH` is deliberately left `resumable=true` with no stage
-declaring it, so the approved backlog drains automatically once a publish stage exists. Until then it
-costs one no-op write and one log line per approved video per restart.
+Publishing is **M6**. `PublishStage` copies approved clips locally, then publishes matching clips to YouTube
+and TikTok when `kirinuki.pipeline.social.<platform>.enabled=true` and an access token is configured. Social
+publishing is disabled by default, and provider failures are recorded in the publish manifest without failing
+local publishing.
 
 ## Key decisions (see docs/DECISIONS.md)
 

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -387,6 +388,20 @@ class FfmpegClientTest {
         assertThat(profile.fps()).isEqualTo(30.0);
         assertThat(profile.durationSeconds()).isEqualTo(120.5);
         assertThat(profile.hasAudio()).isTrue();
+    }
+
+    @Test
+    void should_use_concat_demuxer_to_join_segments(@TempDir Path directory) {
+        stubOutput("");
+        Path segmentOne = directory.resolve("seg1.mp4");
+        Path segmentTwo = directory.resolve("seg2.mp4");
+        Path target = directory.resolve("out.mp4");
+
+        client(Map.of()).concatenateSegments(List.of(segmentOne, segmentTwo), target);
+
+        List<String> command = command();
+        assertThat(command).containsSequence("-f", "concat", "-safe", "0", "-i");
+        assertThat(command).containsSequence("-c", "copy", target.toString());
     }
 
     private FfmpegClient client(Map<String, Object> configuration) {

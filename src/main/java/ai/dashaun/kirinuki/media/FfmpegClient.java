@@ -1,5 +1,7 @@
 package ai.dashaun.kirinuki.media;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +11,7 @@ import org.springframework.stereotype.Component;
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.render.JumpCutPlanner;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -171,6 +174,39 @@ public class FfmpegClient {
 
     public void renderVertical(Path source, double start, double duration, Path subtitles, Path target,
             FramingPlan plan, MediaProfile profile) {
+        renderSegment(source, start, duration, subtitles, target, plan, profile);
+    }
+
+    public void renderVertical(Path source, List<JumpCutPlanner.Segment> segments, Path subtitles, Path target,
+            FramingPlan plan, MediaProfile profile) {
+        if (segments.isEmpty()) {
+            throw new KirinukiException("Cannot render empty segment list");
+        }
+        if (segments.size() == 1) {
+            JumpCutPlanner.Segment segment = segments.getFirst();
+            renderSegment(source, segment.start(), segment.end() - segment.start(), subtitles, target, plan, profile);
+            return;
+        }
+        double clipStart = segments.getFirst().start();
+        List<Path> rendered = new ArrayList<>();
+        for (int index = 0; index < segments.size(); index++) {
+            JumpCutPlanner.Segment segment = segments.get(index);
+            Path part = target.resolveSibling(target.getFileName() + ".seg-" + (index + 1) + ".part.mp4");
+            renderSegment(source, segment.start(), segment.end() - segment.start(), clipStart, subtitles, part, plan,
+                    profile);
+            rendered.add(part);
+        }
+        concatenateSegments(rendered, target);
+        rendered.forEach(this::deleteIfExists);
+    }
+
+    public void renderSegment(Path source, double start, double duration, Path subtitles, Path target,
+            FramingPlan plan, MediaProfile profile) {
+        renderSegment(source, start, duration, start, subtitles, target, plan, profile);
+    }
+
+    public void renderSegment(Path source, double start, double duration, double clipStart, Path subtitles,
+            Path target, FramingPlan plan, MediaProfile profile) {
         KirinukiPipelineProperties.Render render = properties.render();
         String binary = properties.media().binary();
         List<String> command = new ArrayList<>(List.of(binary,
@@ -180,7 +216,7 @@ public class FfmpegClient {
                 "-ss", String.valueOf(start),
                 "-i", source.toString(),
                 "-t", String.valueOf(duration),
-                "-filter_complex", verticalFilter(render, subtitles, plan, start, profile),
+                "-filter_complex", verticalFilter(render, subtitles, plan, clipStart, profile),
                 "-c:v", "libx264",
                 "-preset", render.preset(),
                 "-crf", String.valueOf(render.crf()),
@@ -190,6 +226,51 @@ public class FfmpegClient {
                 "-r", String.valueOf(outputFrameRate(profile, render.maxFps())),
                 target.toString()));
         processRunner.run(binary, command, render.timeout());
+    }
+
+    public void concatenateSegments(List<Path> segments, Path target) {
+        if (segments.size() == 1) {
+            try {
+                Files.createDirectories(target.getParent());
+                Files.copy(segments.getFirst(), target);
+                return;
+            } catch (IOException exception) {
+                throw new KirinukiException("Could not copy segment to " + target, exception);
+            }
+        }
+        Path listFile = target.resolveSibling(target.getFileName() + ".concat.txt");
+        try {
+            Files.createDirectories(listFile.getParent());
+            StringBuilder content = new StringBuilder();
+            for (Path segment : segments) {
+                content.append("file '").append(segment.toAbsolutePath().toString()).append("'\n");
+            }
+            Files.writeString(listFile, content.toString());
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not write concat list to " + listFile, exception);
+        }
+        String binary = properties.media().binary();
+        try {
+            processRunner.run(binary, List.of(binary,
+                    "-y",
+                    "-hide_banner",
+                    "-nostats",
+                    "-f", "concat",
+                    "-safe", "0",
+                    "-i", listFile.toString(),
+                    "-c", "copy",
+                    target.toString()), properties.media().timeout());
+        } finally {
+            deleteIfExists(listFile);
+        }
+    }
+
+    private void deleteIfExists(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not delete temporary file " + path, exception);
+        }
     }
 
     public void extractFrame(Path source, double at, int maxWidth, Path output) {

@@ -22,6 +22,15 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import ai.dashaun.kirinuki.candidate.Candidate;
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.media.AudioFeatures;
+import ai.dashaun.kirinuki.media.Silence;
+import ai.dashaun.kirinuki.pipeline.Artifacts;
+import ai.dashaun.kirinuki.vision.FaceSample;
+import ai.dashaun.kirinuki.vision.FaceTrack;
+import ai.dashaun.kirinuki.vision.FaceTracks;
+import ai.dashaun.kirinuki.vision.ScreenAnalysis;
+import ai.dashaun.kirinuki.vision.SpeakerSegment;
+import ai.dashaun.kirinuki.vision.SpeakerSegments;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,6 +47,7 @@ class CandidateScorerTest {
 
     private final ObjectMapper objectMapper = new JsonMapper();
     private final CandidateScoreClient scoreClient = mock(CandidateScoreClient.class);
+    private final CandidateFeatureExtractor featureExtractor = new CandidateFeatureExtractor();
 
     @TempDir
     Path directory;
@@ -45,7 +55,7 @@ class CandidateScorerTest {
     @Test
     void should_use_the_configured_weights_when_computing_the_overall_score() throws IOException {
         Candidate candidate = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(candidate, VIDEO_TITLE)).thenReturn(score(10, 0, 0, 0));
+        when(scoreClient.score(candidate, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(10, 0, 0, 0));
 
         List<ScoredCandidate> scored = score(List.of(candidate), WEIGHTS_TOTALLING_TEN);
 
@@ -55,7 +65,7 @@ class CandidateScorerTest {
     @Test
     void should_reach_one_hundred_when_every_sub_score_is_full() throws IOException {
         Candidate candidate = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(candidate, VIDEO_TITLE)).thenReturn(score(10, 10, 10, 10));
+        when(scoreClient.score(candidate, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(10, 10, 10, 10));
 
         List<ScoredCandidate> scored = score(List.of(candidate), Map.of());
 
@@ -65,7 +75,7 @@ class CandidateScorerTest {
     @Test
     void should_clamp_sub_scores_before_weighting_them() throws IOException {
         Candidate candidate = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(candidate, VIDEO_TITLE)).thenReturn(score(99, 0, 0, 0));
+        when(scoreClient.score(candidate, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(99, 0, 0, 0));
 
         List<ScoredCandidate> scored = score(List.of(candidate), WEIGHTS_TOTALLING_TEN);
 
@@ -75,7 +85,7 @@ class CandidateScorerTest {
     @Test
     void should_honour_reweighted_dimensions_when_the_configuration_changes() throws IOException {
         Candidate candidate = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(candidate, VIDEO_TITLE)).thenReturn(score(10, 0, 0, 0));
+        when(scoreClient.score(candidate, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(10, 0, 0, 0));
 
         List<ScoredCandidate> scored = score(List.of(candidate), Map.of(
                 "kirinuki.pipeline.scoring.weights.hook", 1,
@@ -90,8 +100,8 @@ class CandidateScorerTest {
     void should_drop_a_candidate_that_scores_below_the_minimum() throws IOException {
         Candidate weak = candidate(0, 0.0, 30.0);
         Candidate strong = candidate(1, 100.0, 130.0);
-        when(scoreClient.score(weak, VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
-        when(scoreClient.score(strong, VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
+        when(scoreClient.score(weak, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
+        when(scoreClient.score(strong, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
 
         List<ScoredCandidate> scored = score(List.of(weak, strong),
                 Map.of("kirinuki.pipeline.scoring.min-score", 50));
@@ -104,9 +114,9 @@ class CandidateScorerTest {
         Candidate middle = candidate(0, 0.0, 30.0);
         Candidate best = candidate(1, 100.0, 130.0);
         Candidate worst = candidate(2, 200.0, 230.0);
-        when(scoreClient.score(middle, VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
-        when(scoreClient.score(best, VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
-        when(scoreClient.score(worst, VIDEO_TITLE)).thenReturn(score(1, 1, 1, 1));
+        when(scoreClient.score(middle, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
+        when(scoreClient.score(best, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
+        when(scoreClient.score(worst, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(1, 1, 1, 1));
 
         List<ScoredCandidate> scored = score(List.of(middle, best, worst), Map.of());
 
@@ -118,9 +128,9 @@ class CandidateScorerTest {
         Candidate first = candidate(0, 0.0, 30.0);
         Candidate second = candidate(1, 100.0, 130.0);
         Candidate third = candidate(2, 200.0, 230.0);
-        when(scoreClient.score(first, VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
-        when(scoreClient.score(second, VIDEO_TITLE)).thenReturn(score(7, 7, 7, 7));
-        when(scoreClient.score(third, VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
+        when(scoreClient.score(first, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
+        when(scoreClient.score(second, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(7, 7, 7, 7));
+        when(scoreClient.score(third, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
 
         List<ScoredCandidate> scored = score(List.of(first, second, third),
                 Map.of("kirinuki.pipeline.scoring.top-clips", 2));
@@ -132,8 +142,8 @@ class CandidateScorerTest {
     void should_keep_only_the_stronger_candidate_when_two_windows_mostly_overlap() throws IOException {
         Candidate shorter = candidate(0, 10.0, 40.0);
         Candidate longer = candidate(1, 20.0, 50.0);
-        when(scoreClient.score(shorter, VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
-        when(scoreClient.score(longer, VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
+        when(scoreClient.score(shorter, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
+        when(scoreClient.score(longer, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
 
         List<ScoredCandidate> scored = score(List.of(shorter, longer), Map.of());
 
@@ -144,8 +154,8 @@ class CandidateScorerTest {
     void should_keep_both_candidates_when_they_overlap_by_no_more_than_half() throws IOException {
         Candidate first = candidate(0, 0.0, 30.0);
         Candidate second = candidate(1, 20.0, 50.0);
-        when(scoreClient.score(first, VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
-        when(scoreClient.score(second, VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
+        when(scoreClient.score(first, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
+        when(scoreClient.score(second, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
 
         List<ScoredCandidate> scored = score(List.of(first, second), Map.of());
 
@@ -156,8 +166,8 @@ class CandidateScorerTest {
     void should_keep_adjacent_candidates_that_only_touch_at_the_boundary() throws IOException {
         Candidate first = candidate(0, 0.0, 30.0);
         Candidate second = candidate(1, 30.0, 60.0);
-        when(scoreClient.score(first, VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
-        when(scoreClient.score(second, VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
+        when(scoreClient.score(first, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(8, 8, 8, 8));
+        when(scoreClient.score(second, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(4, 4, 4, 4));
 
         List<ScoredCandidate> scored = score(List.of(first, second), Map.of());
 
@@ -168,8 +178,9 @@ class CandidateScorerTest {
     void should_skip_a_candidate_when_the_model_call_fails() throws IOException {
         Candidate failing = candidate(0, 0.0, 30.0);
         Candidate scoring = candidate(1, 100.0, 130.0);
-        when(scoreClient.score(failing, VIDEO_TITLE)).thenThrow(new KirinukiException("model exploded"));
-        when(scoreClient.score(scoring, VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
+        when(scoreClient.score(failing, CandidateFeatures.empty(), VIDEO_TITLE))
+                .thenThrow(new KirinukiException("model exploded"));
+        when(scoreClient.score(scoring, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
 
         List<ScoredCandidate> scored = score(List.of(failing, scoring), Map.of());
 
@@ -179,10 +190,9 @@ class CandidateScorerTest {
     @Test
     void should_fail_when_all_candidates_score_below_the_minimum() throws IOException {
         Candidate weak = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(weak, VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
+        when(scoreClient.score(weak, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
         Path candidates = writeCandidates(List.of(weak));
-        CandidateScorer scorer = new CandidateScorer(
-                properties(Map.of("kirinuki.pipeline.scoring.min-score", 50)), objectMapper, scoreClient);
+        CandidateScorer scorer = scorer(Map.of("kirinuki.pipeline.scoring.min-score", 50));
 
         assertThatExceptionOfType(KirinukiException.class)
                 .isThrownBy(() -> scorer.score(candidates, directory.resolve("scored.json"), VIDEO_TITLE))
@@ -192,8 +202,8 @@ class CandidateScorerTest {
     @Test
     void should_fail_when_every_candidate_fails_scoring() throws IOException {
         Path candidates = writeCandidates(List.of(candidate(0, 0.0, 30.0), candidate(1, 100.0, 130.0)));
-        when(scoreClient.score(any(), eq(VIDEO_TITLE))).thenThrow(new KirinukiException("model unavailable"));
-        CandidateScorer scorer = new CandidateScorer(properties(Map.of()), objectMapper, scoreClient);
+        when(scoreClient.score(any(), any(), eq(VIDEO_TITLE))).thenThrow(new KirinukiException("model unavailable"));
+        CandidateScorer scorer = scorer(Map.of());
 
         assertThatExceptionOfType(KirinukiException.class)
                 .isThrownBy(() -> scorer.score(candidates, directory.resolve("scored.json"), VIDEO_TITLE))
@@ -208,18 +218,36 @@ class CandidateScorerTest {
     }
 
     @Test
-    void should_pass_the_video_title_to_the_model_with_each_candidate() throws IOException {
+    void should_pass_empty_features_and_the_video_title_when_artifacts_are_missing() throws IOException {
         Candidate candidate = candidate(0, 0.0, 30.0);
-        when(scoreClient.score(candidate, VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
+        when(scoreClient.score(candidate, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
 
         score(List.of(candidate), Map.of());
 
-        verify(scoreClient).score(candidate, VIDEO_TITLE);
+        verify(scoreClient).score(candidate, CandidateFeatures.empty(), VIDEO_TITLE);
+    }
+
+    @Test
+    void should_read_sibling_artifacts_and_pass_extracted_features_to_the_model() throws IOException {
+        Candidate candidate = candidate(0, 10.0, 20.0);
+        Path candidates = writeCandidates(List.of(candidate));
+        writeArtifact(Artifacts.FACES, new FaceTracks(100, 100,
+                List.of(new FaceTrack(1, List.of(new FaceSample(12.0, 1.0, 1.0, 10.0, 10.0, 0.5))))));
+        writeArtifact(Artifacts.SCREEN_ANALYSIS, new ScreenAnalysis(null, List.of(11.0), true));
+        writeArtifact(Artifacts.AUDIO_FEATURES, new AudioFeatures(List.of(new Silence(10.0, 12.5))));
+        writeArtifact(Artifacts.SPEAKER_SEGMENTS, new SpeakerSegments(List.of(new SpeakerSegment(10.0, 20.0, 3, 1.0))));
+        writeArtifact(Artifacts.SCENES, List.of(15.0));
+        CandidateFeatures features = new CandidateFeatures(1, 0.5, true, 2, 0.25, 1);
+        when(scoreClient.score(candidate, features, VIDEO_TITLE)).thenReturn(score(5, 5, 5, 5));
+
+        scorer(Map.of()).score(candidates, directory.resolve("scored.json"), VIDEO_TITLE);
+
+        verify(scoreClient).score(candidate, features, VIDEO_TITLE);
     }
 
     @Test
     void should_fail_when_the_candidates_file_is_missing() {
-        CandidateScorer scorer = new CandidateScorer(properties(Map.of()), objectMapper, scoreClient);
+        CandidateScorer scorer = scorer(Map.of());
 
         assertThatExceptionOfType(KirinukiException.class)
                 .isThrownBy(() -> scorer.score(directory.resolve("absent.json"), directory.resolve("scored.json"),
@@ -230,14 +258,21 @@ class CandidateScorerTest {
     private List<ScoredCandidate> score(List<Candidate> candidates, Map<String, Object> configuration)
             throws IOException {
         Path target = directory.resolve("scored.json");
-        new CandidateScorer(properties(configuration), objectMapper, scoreClient)
-                .score(writeCandidates(candidates), target, VIDEO_TITLE);
+        scorer(configuration).score(writeCandidates(candidates), target, VIDEO_TITLE);
         return objectMapper.readValue(Files.readString(target), new TypeReference<List<ScoredCandidate>>() {
         });
     }
 
+    private CandidateScorer scorer(Map<String, Object> configuration) {
+        return new CandidateScorer(properties(configuration), objectMapper, scoreClient, featureExtractor);
+    }
+
     private Path writeCandidates(List<Candidate> candidates) throws IOException {
         return Files.writeString(directory.resolve("candidates.json"), objectMapper.writeValueAsString(candidates));
+    }
+
+    private void writeArtifact(String artifact, Object value) throws IOException {
+        Files.writeString(directory.resolve(artifact), objectMapper.writeValueAsString(value));
     }
 
     private Candidate candidate(int id, double start, double end) {

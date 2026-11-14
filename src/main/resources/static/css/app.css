@@ -504,9 +504,28 @@ textarea { resize: vertical; }
 
 .review {
     display: grid;
-    grid-template-columns: 270px minmax(0, 1fr) 390px;
+    grid-template-columns: var(--clips-width, 270px) 6px minmax(0, 1fr) 6px var(--detail-width, 390px);
     gap: 0;
     min-height: calc(100vh - 57px);
+}
+
+.column-resizer {
+    position: sticky;
+    top: 57px;
+    height: calc(100vh - 57px);
+    background: var(--line);
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 10;
+}
+.column-resizer::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
+}
+.column-resizer:hover, .column-resizer:focus {
+    background: var(--accent);
+    outline: none;
 }
 
 /* clip list */
@@ -824,6 +843,7 @@ textarea { resize: vertical; }
 
 @media (max-width: 1120px) {
     .review { grid-template-columns: 1fr; }
+    .column-resizer { display: none; }
     .clips-col, .detail-col { position: static; max-height: none; border: none; }
     .stage-frame video { max-height: 60vh; }
     .proc-grid { grid-template-columns: 1fr; }

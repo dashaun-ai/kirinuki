@@ -19,7 +19,8 @@ public record KirinukiPipelineProperties(
         @DefaultValue Visual visual,
         @DefaultValue Screen screen,
         @DefaultValue Edit edit,
-        @DefaultValue Publish publish) {
+        @DefaultValue Publish publish,
+        @DefaultValue Social social) {
 
     public record Scenes(
             @DefaultValue("0.4") double threshold) {
@@ -81,12 +82,14 @@ public record KirinukiPipelineProperties(
             @DefaultValue("78") int subtitleSize,
             @DefaultValue("false") boolean subtitleUppercase,
             @DefaultValue("200") int subtitleMarginBottom,
+            @DefaultValue("pop") String captionTemplate,
             @DefaultValue("400ms") Duration leadIn,
             @DefaultValue("600ms") Duration tail,
             @DefaultValue("1200ms") Duration snapTolerance,
             @DefaultValue("30") int maxFps,
             @DefaultValue("30m") Duration timeout,
-            @DefaultValue Reframe reframe) {
+            @DefaultValue Reframe reframe,
+            @DefaultValue JumpCuts jumpCuts) {
 
         public record Reframe(
                 @DefaultValue("3.0") double margin,
@@ -95,6 +98,13 @@ public record KirinukiPipelineProperties(
                 @DefaultValue("480") int minHeight,
                 @DefaultValue("8") double minSegmentSeconds,
                 @DefaultValue("0.05") double codeMargin) {
+        }
+
+        public record JumpCuts(
+                @DefaultValue("false") boolean enabled,
+                @DefaultValue("0.3") double minSilenceSeconds,
+                @DefaultValue("0.5") double minKeepSeconds,
+                @DefaultValue("0.15") double paddingSeconds) {
         }
     }
 
@@ -132,10 +142,11 @@ public record KirinukiPipelineProperties(
             @DefaultValue("0.6") double maxDesignedRatio,
             @DefaultValue("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") String fontPath,
             @DefaultValue("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") String boldFontPath,
-            @DefaultValue("${user.home}/.kimi-code/plugins/managed/shenghua/skill") String kineticSkillDir,
-            @DefaultValue("${user.home}/.kimi-code/plugins/managed/shenghua/skill/examples/kits/northwind") String kineticKit,
+            @DefaultValue("${user.home}/.kimi-code/plugins/managed/shenghua/skills/shenghua") String kineticSkillDir,
+            @DefaultValue("${user.home}/shenghuas/kimi-engine-split/kit") String kineticKit,
             @DefaultValue("kinetic") String kineticTemplate,
             @DefaultValue Assets assets,
+            @DefaultValue BRoll broll,
             @DefaultValue("HYBRID") Renderer renderer,
             @DefaultValue("true") boolean multiSpeaker,
             @DefaultValue("30m") Duration renderTimeout) {
@@ -150,11 +161,37 @@ public record KirinukiPipelineProperties(
                 @DefaultValue("commons.wikimedia.org,upload.wikimedia.org,spring.io") List<String> allowedHosts,
                 @DefaultValue("30d") Duration cacheTtl) {
         }
+
+        public record BRoll(
+                @DefaultValue("${user.home}/kirinuki-broll") String directory,
+                @DefaultValue("30d") Duration cacheTtl,
+                @DefaultValue("50") int maxAssets) {
+        }
     }
 
     public record Publish(
             @DefaultValue("${user.home}/kirinuki-published") String directory,
             @DefaultValue("true") boolean enabled) {
+    }
+
+    public record Social(
+            @DefaultValue YouTube youtube,
+            @DefaultValue TikTok tiktok) {
+
+        public record YouTube(
+                @DefaultValue("false") boolean enabled,
+                @DefaultValue("") String accessToken,
+                @DefaultValue("private") String privacyStatus,
+                @DefaultValue("28") String categoryId,
+                @DefaultValue("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status") String endpoint) {
+        }
+
+        public record TikTok(
+                @DefaultValue("false") boolean enabled,
+                @DefaultValue("") String accessToken,
+                @DefaultValue("SELF_ONLY") String privacyLevel,
+                @DefaultValue("https://open.tiktokapis.com/v2/video/publish/") String endpoint) {
+        }
     }
 
 }

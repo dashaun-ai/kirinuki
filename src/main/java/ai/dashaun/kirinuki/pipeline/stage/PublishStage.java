@@ -3,10 +3,14 @@ package ai.dashaun.kirinuki.pipeline.stage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import ai.dashaun.kirinuki.common.KirinukiException;
@@ -18,6 +22,7 @@ import ai.dashaun.kirinuki.pipeline.PipelineStage;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
 import ai.dashaun.kirinuki.publish.PublishableClip;
 import ai.dashaun.kirinuki.publish.Publisher;
+import ai.dashaun.kirinuki.publish.SocialPublisher;
 import ai.dashaun.kirinuki.render.Clip;
 import ai.dashaun.kirinuki.review.ClipReview;
 import ai.dashaun.kirinuki.review.ClipReviewRepository;
@@ -30,18 +35,23 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class PublishStage implements PipelineStage {
 
+    private static final Logger log = LoggerFactory.getLogger(PublishStage.class);
+
     private final StorageService storageService;
     private final ClipReviewRepository clipReviewRepository;
     private final KirinukiPipelineProperties properties;
     private final Publisher publisher;
+    private final List<SocialPublisher> socialPublishers;
     private final ObjectMapper objectMapper;
 
     PublishStage(StorageService storageService, ClipReviewRepository clipReviewRepository,
-            KirinukiPipelineProperties properties, Publisher publisher, ObjectMapper objectMapper) {
+            KirinukiPipelineProperties properties, Publisher publisher, List<SocialPublisher> socialPublishers,
+            ObjectMapper objectMapper) {
         this.storageService = storageService;
         this.clipReviewRepository = clipReviewRepository;
         this.properties = properties;
         this.publisher = publisher;
+        this.socialPublishers = socialPublishers;
         this.objectMapper = objectMapper;
     }
 
@@ -65,12 +75,53 @@ class PublishStage implements PipelineStage {
         }
         List<ClipReview> approved = clipReviewRepository.findByVideoIdAndStatusOrderByClipIndex(video.getId(),
                 ReviewStatus.APPROVED);
+        Map<Integer, ClipContent> content = approved.stream()
+                .collect(Collectors.toMap(ClipReview::getClipIndex, this::readContent));
         Map<Integer, Clip> clips = clipsByIndex(videoId);
         Path publishDir = Path.of(properties.publish().directory()).resolve(videoId);
         List<PublishableClip> publishable = approved.stream()
-                .map(row -> toPublishableClip(row, clips, publishDir))
+                .map(row -> toPublishableClip(row, clips, publishDir, content.get(row.getClipIndex())))
                 .toList();
         publisher.publish(video, publishable, target);
+        Map<String, List<SocialResult>> social = publishSocial(video, publishable, content);
+        writeManifest(target, publishable, social);
+    }
+
+    private Map<String, List<SocialResult>> publishSocial(Video video, List<PublishableClip> clips,
+            Map<Integer, ClipContent> content) {
+        Map<String, List<SocialResult>> results = new LinkedHashMap<>();
+        for (SocialPublisher socialPublisher : socialPublishers) {
+            if (!socialPublisher.enabled()) {
+                continue;
+            }
+            List<SocialResult> platformResults = new ArrayList<>();
+            for (PublishableClip clip : clips) {
+                if (!clip.platforms().contains(socialPublisher.platform())) {
+                    continue;
+                }
+                String status = "PUBLISHED";
+                try {
+                    socialPublisher.publish(video, clip, content.get(clip.clipIndex()));
+                } catch (RuntimeException exception) {
+                    status = "FAILED";
+                    log.warn("Could not publish clip {} of video {} to {}", clip.clipIndex(), video.getId(),
+                            socialPublisher.platform(), exception);
+                }
+                platformResults.add(new SocialResult(clip.clipIndex(), status));
+            }
+            if (!platformResults.isEmpty()) {
+                results.put(socialPublisher.platform(), platformResults);
+            }
+        }
+        return results;
+    }
+
+    private void writeManifest(Path target, List<PublishableClip> clips, Map<String, List<SocialResult>> social) {
+        try {
+            Files.writeString(target, objectMapper.writeValueAsString(Map.of("clips", clips, "social", social)));
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not write publish manifest to " + target, exception);
+        }
     }
 
     private void writeEmptyManifest(Path target) {
@@ -92,12 +143,12 @@ class PublishStage implements PipelineStage {
         }
     }
 
-    private PublishableClip toPublishableClip(ClipReview row, Map<Integer, Clip> clips, Path publishDir) {
+    private PublishableClip toPublishableClip(ClipReview row, Map<Integer, Clip> clips, Path publishDir,
+            ClipContent content) {
         Clip clip = clips.get(row.getClipIndex());
         if (clip == null) {
             throw new KirinukiException("No rendered clip for approved index " + row.getClipIndex());
         }
-        ClipContent content = readContent(row);
         Path source = storageService.resolve(row.getVideoId().toString(),
                 Artifacts.CLIP_DIRECTORY + "/" + clip.video());
         Path target = publishDir.resolve(clip.video());
@@ -107,5 +158,8 @@ class PublishStage implements PipelineStage {
 
     private ClipContent readContent(ClipReview row) {
         return objectMapper.readValue(row.getContent(), ClipContent.class);
+    }
+
+    private record SocialResult(int clipIndex, String status) {
     }
 }

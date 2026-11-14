@@ -40,7 +40,7 @@
     <span><b>No clips approved yet.</b> Approve at least one clip to continue. Rejections don't block.</span>
 </div>
 
-<main class="review">
+<main class="review" id="reviewLayout">
     <aside class="clips-col">
         <div class="clips-col-head">
             <h2>Clips</h2>
@@ -48,6 +48,8 @@
         </div>
         <div id="clipList"></div>
     </aside>
+    <div class="column-resizer" id="clipsResizer" role="separator" aria-label="Resize clip list"
+         aria-orientation="vertical" tabindex="0"></div>
 
     <section class="stage-col">
         <div class="stage-label" id="stageLabel">—</div>
@@ -63,6 +65,8 @@
             <p>decisions save immediately — no page reload</p>
         </div>
     </section>
+    <div class="column-resizer" id="detailResizer" role="separator" aria-label="Resize clip details"
+         aria-orientation="vertical" tabindex="0"></div>
 
     <aside class="detail-col" id="detail">
         <div class="loading-state">Loading clips…</div>
@@ -91,7 +95,8 @@
     const EDIT_RENDERER = [[${editRenderer}]];
     const EDIT_MULTI_SPEAKER = [[${editMultiSpeaker}]];
 
-    const state = { clips: [], selected: 0, editing: false, activePlatform: 0, transcriptOpen: false };
+    const state = { clips: [], selected: 0, editing: false, activePlatform: 0, transcriptOpen: false, mutations: 0,
+        revision: 0 };
 
     const $ = id => document.getElementById(id);
     const esc = value => String(value ?? "").replace(/[&<>"']/g,
@@ -453,7 +458,10 @@
     }
 
     async function load(keepSelection) {
+        if (state.mutations > 0) return;
+        const revision = state.revision;
         const clips = await api("/videos/" + VIDEO_ID + "/review");
+        if (state.mutations > 0 || state.revision !== revision) return;
         state.clips = clips;
         if (!keepSelection) {
             state.selected = Math.min(state.selected, Math.max(0, clips.length - 1));
@@ -462,11 +470,26 @@
         renderAll();
     }
 
+    async function mutateClip(clip, request) {
+        if (clip.mutating) return null;
+        clip.mutating = true;
+        state.mutations++;
+        state.revision++;
+        try {
+            return await request();
+        } finally {
+            clip.mutating = false;
+            state.mutations--;
+        }
+    }
+
     async function decide(action) {
         const clip = selected();
         try {
-            const updated = await api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex + "/" + action + "?version=" + clip.version,
-                { method: "POST" });
+            const updated = await mutateClip(clip, () =>
+                api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex + "/" + action + "?version=" + clip.version,
+                    { method: "POST" }));
+            if (!updated) return;
             Object.assign(clip, updated);
             renderAll();
         } catch (ignored) {
@@ -501,7 +524,7 @@
             return p;
         });
         try {
-            const updated = await api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex, {
+            const updated = await mutateClip(clip, () => api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex, {
                 method: "PATCH",
                 body: JSON.stringify({
                     version: clip.version,
@@ -510,7 +533,8 @@
                     tags: csv($("f-tags").value),
                     platforms
                 })
-            });
+            }));
+            if (!updated) return;
             Object.assign(clip, updated);
             state.editing = false;
             renderAll();
@@ -526,8 +550,10 @@
             ? clip.platforms[state.activePlatform].platform : null;
         el.classList.add("busy");
         try {
-            const updated = await api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex + "/regenerate?version=" + clip.version,
-                { method: "POST", body: JSON.stringify({ field, platform }) });
+            const updated = await mutateClip(clip, () =>
+                api("/videos/" + VIDEO_ID + "/review/" + clip.clipIndex + "/regenerate?version=" + clip.version,
+                    { method: "POST", body: JSON.stringify({ field, platform }) }));
+            if (!updated) return;
             Object.assign(clip, updated);
             renderAll();
         } catch (ignored) {
@@ -579,7 +605,7 @@
     $("transcriptBar").addEventListener("click", toggleTranscript);
 
     document.addEventListener("keydown", e => {
-        if (e.target.matches("input, textarea, select")) return;
+        if (e.repeat || e.target.matches("input, textarea, select")) return;
         const key = e.key.toLowerCase();
         if (key === "a") decide("approve");
         else if (key === "r") decide("reject");
@@ -588,6 +614,50 @@
         else if (key === "t") toggleTranscript();
         else if (key === "e") { state.editing = !state.editing; renderDetail(); }
     });
+
+    function setupColumnResize(handleId, property, selector, min, max, direction) {
+        const handle = $(handleId);
+        const layout = $("reviewLayout");
+        const target = document.querySelector(selector);
+        const storageKey = "kirinuki-" + property;
+        const apply = (width, persist) => {
+            const bounded = Math.round(Math.min(max, Math.max(min, width)));
+            layout.style.setProperty(property, bounded + "px");
+            handle.setAttribute("aria-valuenow", String(bounded));
+            if (persist) localStorage.setItem(storageKey, String(bounded));
+        };
+        const stored = Number(localStorage.getItem(storageKey));
+        if (stored >= min && stored <= max) apply(stored, false);
+
+        handle.addEventListener("pointerdown", e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            handle.setPointerCapture(e.pointerId);
+            const startX = e.clientX;
+            const startWidth = target.getBoundingClientRect().width;
+            const move = event => apply(startWidth + direction * (event.clientX - startX), false);
+            const finish = event => {
+                if (!handle.hasPointerCapture(event.pointerId)) return;
+                handle.releasePointerCapture(event.pointerId);
+                handle.removeEventListener("pointermove", move);
+                handle.removeEventListener("pointerup", finish);
+                handle.removeEventListener("pointercancel", finish);
+                apply(target.getBoundingClientRect().width, true);
+            };
+            handle.addEventListener("pointermove", move);
+            handle.addEventListener("pointerup", finish);
+            handle.addEventListener("pointercancel", finish);
+        });
+        handle.addEventListener("keydown", e => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const delta = e.key === "ArrowRight" ? 16 : -16;
+            apply(target.getBoundingClientRect().width + direction * delta, true);
+        });
+    }
+
+    setupColumnResize("clipsResizer", "--clips-width", ".clips-col", 200, 420, 1);
+    setupColumnResize("detailResizer", "--detail-width", ".detail-col", 320, 640, -1);
 
     setInterval(() => {
         if (state.editing) return;

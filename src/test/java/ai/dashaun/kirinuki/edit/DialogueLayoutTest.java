@@ -91,6 +91,51 @@ class DialogueLayoutTest {
     }
 
     @Test
+    void should_render_dialogue_2up_when_only_one_speaker_is_active() throws Exception {
+        ProcessRunner processRunner = org.mockito.Mockito.mock(ProcessRunner.class);
+        DialogueLayout capturingLayout = new DialogueLayout(properties, processRunner, new SubtitleWriter(properties));
+        Scene scene = scene(List.of(
+                new FaceTrack(1, List.of(new FaceSample(0.5, 480, 540, 200, 200, 2.0))),
+                new FaceTrack(2, List.of(new FaceSample(4.5, 1440, 540, 200, 200, 1.0)))),
+                List.of(new SpeakerActivity(0.0, 5.0, "1", 1.0)));
+        Shot shot = new Shot(0, 5, ShotBlock.SOURCE, null, null, null, null, null, null, null, ShotType.DIALOGUE_2UP,
+                null, null, null, null);
+
+        capturingLayout.render(source, List.of(new Word("hello world", 0.0, 5.0)), 0.0, 5.0, shot, scene,
+                directory.resolve("dialogue-single-active.mp4"));
+
+        var invocation = org.mockito.Mockito.mockingDetails(processRunner).getInvocations().stream().findFirst()
+                .orElseThrow();
+        List<String> command = invocation.getArgument(1);
+        assertThat(command).anyMatch(value -> value.contains("hstack=inputs=2"));
+    }
+
+    @Test
+    void should_fill_three_panels_without_cropping_the_next_face_row() throws Exception {
+        ProcessRunner processRunner = org.mockito.Mockito.mock(ProcessRunner.class);
+        DialogueLayout capturingLayout = new DialogueLayout(properties, processRunner, new SubtitleWriter(properties));
+        FaceTracks faces = new FaceTracks(640, 360, List.of(
+                new FaceTrack(2, List.of(new FaceSample(0.0, 110, 230, 64, 83, 1.0))),
+                new FaceTrack(4, List.of(new FaceSample(0.0, 314, 60, 65, 94, 1.0))),
+                new FaceTrack(5, List.of(new FaceSample(0.0, 293, 259, 66, 72, 1.0)))));
+        List<SceneSpeaker> speakers = faces.tracks().stream()
+                .map(track -> new SceneSpeaker(String.valueOf(track.id()), "track-" + track.id()))
+                .toList();
+        Scene scene = new Scene(speakers, List.of(new SpeakerActivity(0.0, 20.0, "5", 1.0)),
+                null, List.of(), false, faces);
+        Shot shot = new Shot(0, 20, ShotBlock.SOURCE, null, null, null, null, null, null, null, ShotType.DIALOGUE_3UP,
+                null, List.of("2", "4", "5"), null, null);
+
+        capturingLayout.render(source, List.of(new Word("hello world", 0.0, 20.0)), 0.0, 20.0, shot, scene,
+                directory.resolve("dialogue-three-grid.mp4"));
+
+        var invocation = org.mockito.Mockito.mockingDetails(processRunner).getInvocations().stream().findFirst()
+                .orElseThrow();
+        List<String> command = invocation.getArgument(1);
+        assertThat(command).anyMatch(value -> value.contains("split=3") && value.contains("crop=106:132:240:206"));
+    }
+
+    @Test
     void should_render_dialogue_3up() throws Exception {
         assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
         Scene scene = scene(List.of(
@@ -112,6 +157,19 @@ class DialogueLayoutTest {
         Path output = directory.resolve("dialogue-3up.mp4");
 
         layout.render(source, List.of(new Word("hello world", 0.0, 5.0)), 0.0, 5.0, shot, scene, output);
+
+        assertThat(output).exists();
+        assertThat(Files.size(output)).isGreaterThan(0);
+    }
+
+    @Test
+    void should_render_full_frame_with_zoom() throws Exception {
+        assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
+        Shot shot = new Shot(0, 5, ShotBlock.SOURCE, null, null, null, null, null, 1.04, null, ShotType.SPEAKER,
+                null, null, null, null);
+        Path output = directory.resolve("full-frame-zoom.mp4");
+
+        layout.render(source, List.of(new Word("hello world", 0.0, 5.0)), 0.0, 5.0, shot, null, output);
 
         assertThat(output).exists();
         assertThat(Files.size(output)).isGreaterThan(0);

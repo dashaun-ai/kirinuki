@@ -3,7 +3,7 @@ spring:
     name: kirinuki
 
   profiles:
-    default: local
+    default: deepseek
 
   threads:
     virtual:
@@ -25,14 +25,6 @@ spring:
 
   flyway:
     enabled: true
-
-  ai:
-    openai:
-      base-url: ${OPENAI_BASE_URL}
-      api-key: ${OPENAI_API_KEY}
-      chat:
-        model: ${CHAT_MODEL:llama4:latest}
-        max-tokens: 512
 
 server:
   port: 8080
@@ -58,6 +50,7 @@ management:
 logging:
   level:
     ai.dashaun.kirinuki: INFO
+    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: DEBUG
 
 kirinuki:
   storage:
@@ -67,12 +60,28 @@ kirinuki:
     metadata-timeout: 60s
     download-timeout: 30m
   pipeline:
+    media:
+      frame-interval: 15s
+      timeout: 1h
+    asr:
+      model: base.en
+      device: cpu
+      compute-type: int8
+      timeout: 2h
+    scoring:
+      top-clips: 8
+      min-score: 20
+      timeout: 2h
+    content:
+      temperature: 0.7
+      max-tokens: 4096
+    render:
+      caption-template: ${CAPTION_TEMPLATE:pop}
     edit:
       enabled: true
       auto-render: true
       top-clips: 3
       theme: spring
-      plan-model: ${EDIT_PLAN_MODEL:${CHAT_MODEL:llama4:latest}}
       plan-temperature: 0.4
       plan-max-tokens: 4096
       min-shot-seconds: 0.8

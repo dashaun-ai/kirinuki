@@ -22,6 +22,12 @@ public class DominantSpeakerSelector {
 
     public Optional<Region> select(List<FaceTrack> tracks, List<Word> words, double clipStart, double clipEnd,
             int frameWidth, int frameHeight, KirinukiPipelineProperties.Render.Reframe reframe) {
+        return select(tracks, words, clipStart, clipEnd, frameWidth, frameHeight, reframe, SpeakerSegments.empty());
+    }
+
+    public Optional<Region> select(List<FaceTrack> tracks, List<Word> words, double clipStart, double clipEnd,
+            int frameWidth, int frameHeight, KirinukiPipelineProperties.Render.Reframe reframe,
+            SpeakerSegments speakerSegments) {
         List<Double> speechTimes = wordTimes(words, clipStart, clipEnd);
         if (speechTimes.isEmpty()) {
             return Optional.empty();
@@ -31,9 +37,15 @@ public class DominantSpeakerSelector {
             return Optional.empty();
         }
         double radius = radius(inClip, frameWidth);
-        Cluster best = cluster(inClip, radius).stream()
+        List<Cluster> clusters = cluster(inClip, radius);
+        List<Integer> activeSpeakers = speakerSegments.segments().stream()
+                .filter(segment -> segment.end() >= clipStart && segment.start() <= clipEnd)
+                .map(ai.dashaun.kirinuki.vision.SpeakerSegment::speakerId)
+                .toList();
+        Cluster best = clusters.stream()
                 .map(cluster -> score(cluster, speechTimes))
-                .max(Comparator.comparingDouble(Cluster::score).thenComparingDouble(Cluster::count))
+                .max(Comparator.comparing((Cluster cluster) -> activeSpeakers.contains(clusters.indexOf(cluster)))
+                        .thenComparingDouble(Cluster::score).thenComparingDouble(Cluster::count))
                 .orElse(null);
         if (best == null) {
             return Optional.empty();
@@ -43,6 +55,12 @@ public class DominantSpeakerSelector {
 
     public Optional<FramingPlan> plan(List<FaceTrack> tracks, List<Word> words, double clipStart, double clipEnd,
             int frameWidth, int frameHeight, KirinukiPipelineProperties.Render.Reframe reframe) {
+        return plan(tracks, words, clipStart, clipEnd, frameWidth, frameHeight, reframe, SpeakerSegments.empty());
+    }
+
+    public Optional<FramingPlan> plan(List<FaceTrack> tracks, List<Word> words, double clipStart, double clipEnd,
+            int frameWidth, int frameHeight, KirinukiPipelineProperties.Render.Reframe reframe,
+            SpeakerSegments speakerSegments) {
         if (wordTimes(words, clipStart, clipEnd).isEmpty()) {
             return Optional.empty();
         }
@@ -58,7 +76,7 @@ public class DominantSpeakerSelector {
         int width = (int) Math.round(clamp(maxFaceWidth * reframe.margin(), reframe.minWidth(), frameWidth));
         int height = (int) Math.round(clamp(width * reframe.aspect(), reframe.minHeight(), frameHeight));
         List<SpeakerSegment> segments = segments(inClip, clusters, clipStart, clipEnd,
-                width, height, frameWidth, frameHeight, reframe);
+                width, height, frameWidth, frameHeight, reframe, speakerSegments);
         if (segments.isEmpty()) {
             return Optional.empty();
         }
@@ -67,7 +85,12 @@ public class DominantSpeakerSelector {
 
     private List<SpeakerSegment> segments(List<FaceSample> inClip, List<Cluster> clusters, double clipStart,
             double clipEnd, int width, int height, int frameWidth, int frameHeight,
-            KirinukiPipelineProperties.Render.Reframe reframe) {
+            KirinukiPipelineProperties.Render.Reframe reframe, SpeakerSegments speakerSegments) {
+        List<SpeakerSegment> diarized = diarizedSegments(clusters, clipStart, clipEnd, width, height,
+                frameWidth, frameHeight, speakerSegments);
+        if (!diarized.isEmpty()) {
+            return diarized;
+        }
         Map<Double, SampleActivity> activeByTime = new TreeMap<>();
         for (FaceSample sample : inClip) {
             Cluster cluster = clusterOf(sample, clusters);
@@ -109,6 +132,34 @@ public class DominantSpeakerSelector {
         mutable.get(mutable.size() - 1).to = clipEnd;
         smooth(mutable, reframe.minSegmentSeconds());
 
+        return mutable.stream()
+                .map(segment -> new SpeakerSegment(segment.from, segment.to,
+                        xFor(segment.cluster, width, frameWidth), yFor(segment.cluster, height, frameHeight)))
+                .toList();
+    }
+
+    private List<SpeakerSegment> diarizedSegments(List<Cluster> clusters, double clipStart, double clipEnd,
+            int width, int height, int frameWidth, int frameHeight, SpeakerSegments speakerSegments) {
+        List<MutableSegment> mutable = new ArrayList<>();
+        speakerSegments.segments().stream()
+                .sorted(Comparator.comparingDouble(ai.dashaun.kirinuki.vision.SpeakerSegment::start))
+                .forEach(segment -> {
+                    if (segment.speakerId() < 0 || segment.speakerId() >= clusters.size()
+                            || segment.end() < clipStart || segment.start() > clipEnd) {
+                        return;
+                    }
+                    double from = Math.max(clipStart, segment.start());
+                    double to = Math.min(clipEnd, segment.end());
+                    if (to <= from) {
+                        return;
+                    }
+                    Cluster cluster = clusters.get(segment.speakerId());
+                    if (!mutable.isEmpty() && mutable.getLast().cluster == cluster) {
+                        mutable.getLast().to = to;
+                    } else {
+                        mutable.add(new MutableSegment(from, to, cluster));
+                    }
+                });
         return mutable.stream()
                 .map(segment -> new SpeakerSegment(segment.from, segment.to,
                         xFor(segment.cluster, width, frameWidth), yFor(segment.cluster, height, frameHeight)))

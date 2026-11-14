@@ -49,10 +49,8 @@ class SourceLayout implements LayoutRenderer {
         filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
                 .formatted(width * 2, height * 2));
         if (zoom > 1.0001) {
-            int cropW = (int) Math.round(width * 2 / zoom) / 2 * 2;
-            int cropH = (int) Math.round(height * 2 / zoom) / 2 * 2;
-            filter.append(",crop=%d:%d:(iw-%d)/2:(ih-%d)/2,scale=%d:%d"
-                    .formatted(cropW, cropH, cropW, cropH, width * 2, height * 2));
+            filter.append(",crop=w=trunc(iw/%s/2)*2:h=trunc(ih/%s/2)*2:x=(iw-ow)/2:y=(ih-oh)/2,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
+                    .formatted(zoom, zoom, width * 2, height * 2));
         }
         filter.append(",pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2));
         filter.append(",scale=%d:%d".formatted(width, height));

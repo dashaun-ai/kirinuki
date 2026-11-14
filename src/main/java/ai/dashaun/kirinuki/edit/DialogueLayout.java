@@ -102,11 +102,15 @@ class DialogueLayout implements LayoutRenderer {
 
     private String twoUpFilter(Scene scene, List<String> speakers, List<String> active, int width, int height,
             double zoom, double shotStart, double shotEnd, Path subtitles) {
-        if (active.size() <= 1 || speakers.size() < 2) {
+        List<String> present = presentSpeakers(scene, speakers, shotStart, shotEnd);
+        if (present.size() < 2) {
             return fullFrameFilter(width, height, zoom, subtitles, null);
         }
-        String leftSpeaker = active.get(0);
-        String rightSpeaker = active.size() > 1 ? active.get(1) : speakers.get(1);
+        String leftSpeaker = active.stream().filter(present::contains).findFirst().orElse(present.get(0));
+        String rightSpeaker = active.stream().filter(speaker -> !speaker.equals(leftSpeaker) && present.contains(speaker))
+                .findFirst()
+                .orElseGet(() -> present.stream().filter(speaker -> !speaker.equals(leftSpeaker)).findFirst()
+                        .orElseThrow());
         int panelW = width / 2;
         int panelH = height;
 
@@ -121,15 +125,27 @@ class DialogueLayout implements LayoutRenderer {
         return filter.toString();
     }
 
+    private List<String> presentSpeakers(Scene scene, List<String> speakers, double shotStart, double shotEnd) {
+        return speakers.stream()
+                .filter(speaker -> scene != null && scene.faceTrack(speaker)
+                        .map(track -> track.samples().stream()
+                                .anyMatch(sample -> sample.t() >= shotStart && sample.t() <= shotEnd))
+                        .orElse(false))
+                .toList();
+    }
+
     private String threeUpFilter(Scene scene, List<String> speakers, List<String> active, int width, int height,
             double zoom, double shotStart, double shotEnd, Shot shot, Path subtitles) {
-        if (active.isEmpty()) {
+        List<String> present = presentSpeakers(scene, speakers, shotStart, shotEnd);
+        if (present.size() < 2) {
             return fullFrameFilter(width, height, zoom, subtitles, shot);
         }
         String mainSpeaker = scene.activeSpeaker(shotStart + (shotEnd - shotStart) / 2.0)
-                .filter(active::contains)
-                .orElse(active.get(0));
-        List<String> others = active.stream()
+                .filter(present::contains)
+                .orElseGet(() -> active.stream().filter(present::contains).findFirst().orElse(present.get(0)));
+        List<String> others = java.util.stream.Stream.concat(active.stream(), present.stream())
+                .filter(present::contains)
+                .distinct()
                 .filter(speaker -> !speaker.equals(mainSpeaker))
                 .limit(2)
                 .toList();
@@ -202,10 +218,11 @@ class DialogueLayout implements LayoutRenderer {
         int frameW = scene.faceTracks().frameWidth();
         int frameH = scene.faceTracks().frameHeight();
         double aspect = targetW / (double) targetH;
-        double cropW = avgW * zoom * FACE_MARGIN;
+        double faceMargin = role == PanelRole.LEFT || role == PanelRole.RIGHT ? FACE_MARGIN : 1.6;
+        double cropW = avgW * zoom * faceMargin;
         double cropH = cropW / aspect;
-        if (cropH < avgH * zoom * FACE_MARGIN) {
-            cropH = avgH * zoom * FACE_MARGIN;
+        if (cropH < avgH * zoom * faceMargin) {
+            cropH = avgH * zoom * faceMargin;
             cropW = cropH * aspect;
         }
         if (cropW > frameW) {
@@ -256,10 +273,8 @@ class DialogueLayout implements LayoutRenderer {
         filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
                 .formatted(width * 2, height * 2));
         if (zoom > 1.0001) {
-            int cropW = (int) Math.round(width * 2 / zoom) / 2 * 2;
-            int cropH = (int) Math.round(height * 2 / zoom) / 2 * 2;
-            filter.append(",crop=%d:%d:(iw-%d)/2:(ih-%d)/2,scale=%d:%d"
-                    .formatted(cropW, cropH, cropW, cropH, width * 2, height * 2));
+            filter.append(",crop=w=trunc(iw/%s/2)*2:h=trunc(ih/%s/2)*2:x=(iw-ow)/2:y=(ih-oh)/2,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
+                    .formatted(zoom, zoom, width * 2, height * 2));
         }
         filter.append(",pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2));
         filter.append(",scale=%d:%d".formatted(width, height));

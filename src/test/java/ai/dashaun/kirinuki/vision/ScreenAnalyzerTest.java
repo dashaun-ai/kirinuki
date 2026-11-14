@@ -52,6 +52,19 @@ class ScreenAnalyzerTest {
     }
 
     @Test
+    void should_detect_code_that_appears_after_the_introduction() throws Exception {
+        Path lateCodeSource = createTestVideo(24, 22);
+        assumeTrue(lateCodeSource != null && Files.exists(lateCodeSource), "ffmpeg not available");
+        Path target = tempDir.resolve("late-code-analysis.json");
+        ScreenAnalyzer analyzer = new ScreenAnalyzer(processRunner, properties(), objectMapper);
+
+        analyzer.analyze(lateCodeSource, target);
+
+        ScreenAnalysis analysis = objectMapper.readValue(Files.readString(target), ScreenAnalysis.class);
+        assertThat(analysis.hasCode()).isTrue();
+    }
+
+    @Test
     void should_write_empty_analysis_for_missing_video() throws Exception {
         Path source = tempDir.resolve("missing.mp4");
         Path target = tempDir.resolve("screen-analysis.json");
@@ -64,7 +77,11 @@ class ScreenAnalyzerTest {
     }
 
     private Path createTestVideo(int durationSeconds) {
-        Path source = tempDir.resolve("source.mp4");
+        return createTestVideo(durationSeconds, 0);
+    }
+
+    private Path createTestVideo(int durationSeconds, int codeStartSeconds) {
+        Path source = tempDir.resolve("source-%d-%d.mp4".formatted(durationSeconds, codeStartSeconds));
         String text = "public class Hello {\\n  public static void main(String[] args) {\\n    System.out.println(\"hi\");\\n  }\\n}";
         try {
             processRunner.run("ffmpeg", List.of("ffmpeg",
@@ -77,8 +94,8 @@ class ScreenAnalyzerTest {
                     "-i", "anullsrc=channel_layout=mono:sample_rate=48000",
                     "-t", String.valueOf(durationSeconds),
                     "-vf", ("drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf:" +
-                            "text='%s':x=140:y=80:fontsize=28:fontcolor=black:line_spacing=10," +
-                            "format=yuv420p").formatted(text),
+                            "text='%s':x=140:y=80:fontsize=28:fontcolor=black:line_spacing=10:" +
+                            "enable='gte(t,%d)',format=yuv420p").formatted(text, codeStartSeconds),
                     "-c:v", "libx264",
                     "-preset", "ultrafast",
                     "-crf", "23",

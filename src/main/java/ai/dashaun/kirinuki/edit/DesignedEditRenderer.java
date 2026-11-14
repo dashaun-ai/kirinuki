@@ -41,10 +41,13 @@ public class DesignedEditRenderer {
     private final KineticRenderer kineticRenderer;
     private final ObjectMapper objectMapper;
     private final EditMixer editMixer;
+    private final BRollLibrary brollLibrary;
+    private final BRollRenderer brollRenderer;
 
     public DesignedEditRenderer(KirinukiPipelineProperties properties, ProcessRunner processRunner,
             TranscriptReader transcriptReader, SubtitleWriter subtitleWriter, List<LayoutRenderer> layouts,
-            KineticRenderer kineticRenderer, ObjectMapper objectMapper, EditMixer editMixer) {
+            KineticRenderer kineticRenderer, ObjectMapper objectMapper, EditMixer editMixer,
+            BRollLibrary brollLibrary, BRollRenderer brollRenderer) {
         this.properties = properties;
         this.processRunner = processRunner;
         this.transcriptReader = transcriptReader;
@@ -53,6 +56,8 @@ public class DesignedEditRenderer {
         this.kineticRenderer = kineticRenderer;
         this.objectMapper = objectMapper;
         this.editMixer = editMixer;
+        this.brollLibrary = brollLibrary;
+        this.brollRenderer = brollRenderer;
     }
 
     public void render(Path source, Path transcript, ScoredCandidate scored, EditPlan plan, String title,
@@ -94,6 +99,13 @@ public class DesignedEditRenderer {
             extractAudioSlice(source, shotStart, duration, audioSlice);
             kineticRenderer.render(shot.kinetic(), audioSlice, output);
             return;
+        }
+        if (shot.block() == ShotBlock.IMAGE && shot.imageQuery() != null && !shot.imageQuery().isBlank()) {
+            var asset = brollLibrary.find(shot.imageQuery());
+            if (asset.isPresent()) {
+                brollRenderer.render(shot, asset.get(), duration, output, properties);
+                return;
+            }
         }
         LayoutRenderer layout = layoutFor(shot.type());
         if (layout != null) {
@@ -150,10 +162,8 @@ public class DesignedEditRenderer {
         StringBuilder filter = new StringBuilder();
         filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1".formatted(width * 2, height * 2));
         if (zoom > 1.0001) {
-            int cropW = (int) Math.round(width * 2 / zoom) / 2 * 2;
-            int cropH = (int) Math.round(height * 2 / zoom) / 2 * 2;
-            filter.append(",crop=%d:%d:(iw-%d)/2:(ih-%d)/2,scale=%d:%d"
-                    .formatted(cropW, cropH, cropW, cropH, width * 2, height * 2));
+            filter.append(",crop=w=trunc(iw/%s/2)*2:h=trunc(ih/%s/2)*2:x=(iw-ow)/2:y=(ih-oh)/2,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
+                    .formatted(zoom, zoom, width * 2, height * 2));
         }
         filter.append(",pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2));
         filter.append(",scale=%d:%d".formatted(width, height));

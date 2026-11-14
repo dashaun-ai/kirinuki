@@ -16,6 +16,11 @@ import ai.dashaun.kirinuki.candidate.Candidate;
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties.Scoring.Weights;
+import ai.dashaun.kirinuki.media.AudioFeatures;
+import ai.dashaun.kirinuki.pipeline.Artifacts;
+import ai.dashaun.kirinuki.vision.FaceTracks;
+import ai.dashaun.kirinuki.vision.ScreenAnalysis;
+import ai.dashaun.kirinuki.vision.SpeakerSegments;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -28,21 +33,41 @@ public class CandidateScorer {
     private final KirinukiPipelineProperties properties;
     private final ObjectMapper objectMapper;
     private final CandidateScoreClient scoreClient;
+    private final CandidateFeatureExtractor featureExtractor;
 
     public CandidateScorer(KirinukiPipelineProperties properties, ObjectMapper objectMapper,
-            CandidateScoreClient scoreClient) {
+            CandidateScoreClient scoreClient, CandidateFeatureExtractor featureExtractor) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.scoreClient = scoreClient;
+        this.featureExtractor = featureExtractor;
     }
 
     public void score(Path candidatesFile, Path target, String videoTitle) {
+        Path directory = candidatesFile.toAbsolutePath().getParent();
+        score(candidatesFile, directory.resolve(Artifacts.FACES), directory.resolve(Artifacts.SCREEN_ANALYSIS),
+                directory.resolve(Artifacts.AUDIO_FEATURES), directory.resolve(Artifacts.SPEAKER_SEGMENTS),
+                directory.resolve(Artifacts.SCENES), target, videoTitle);
+    }
+
+    public void score(Path candidatesFile, Path facesFile, Path screenFile, Path audioFeaturesFile,
+            Path speakerSegmentsFile, Path scenesFile, Path target, String videoTitle) {
         List<Candidate> candidates = readCandidates(candidatesFile);
+        FaceTracks faces = readArtifact(facesFile, FaceTracks.class, FaceTracks.empty(), "faces");
+        ScreenAnalysis screen = readArtifact(screenFile, ScreenAnalysis.class, ScreenAnalysis.empty(),
+                "screen analysis");
+        AudioFeatures audio = readArtifact(audioFeaturesFile, AudioFeatures.class, new AudioFeatures(List.of()),
+                "audio features");
+        SpeakerSegments speakers = readArtifact(speakerSegmentsFile, SpeakerSegments.class, SpeakerSegments.empty(),
+                "speaker segments");
+        List<Double> sceneCuts = readScenes(scenesFile);
 
         List<ScoredCandidate> scored = new ArrayList<>();
         for (int index = 0; index < candidates.size(); index++) {
             log.info("Scoring candidate {}/{}", index + 1, candidates.size());
-            scoreOne(candidates.get(index), videoTitle).ifPresent(scored::add);
+            Candidate candidate = candidates.get(index);
+            CandidateFeatures features = featureExtractor.extract(candidate, faces, screen, audio, speakers, sceneCuts);
+            scoreOne(candidate, features, videoTitle).ifPresent(scored::add);
         }
         if (scored.isEmpty() && !candidates.isEmpty()) {
             throw new KirinukiException("Every candidate failed scoring; the model is likely unavailable");
@@ -88,9 +113,9 @@ public class CandidateScorer {
         return shared / shorter > MAX_OVERLAP;
     }
 
-    private Optional<ScoredCandidate> scoreOne(Candidate candidate, String videoTitle) {
+    private Optional<ScoredCandidate> scoreOne(Candidate candidate, CandidateFeatures features, String videoTitle) {
         try {
-            CandidateScore score = scoreClient.score(candidate, videoTitle).clamped();
+            CandidateScore score = scoreClient.score(candidate, features, videoTitle).clamped();
             return Optional.of(new ScoredCandidate(candidate, score, overallScore(score)));
         } catch (RuntimeException exception) {
             log.warn("Skipping candidate {} — scoring failed: {}", candidate.id(), exception.getMessage());
@@ -113,6 +138,29 @@ public class CandidateScorer {
             });
         } catch (IOException exception) {
             throw new KirinukiException("Could not read candidates " + candidatesFile, exception);
+        }
+    }
+
+    private <T> T readArtifact(Path source, Class<T> type, T empty, String description) {
+        if (!Files.exists(source)) {
+            return empty;
+        }
+        try {
+            return objectMapper.readValue(Files.readString(source), type);
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not read " + description + " " + source, exception);
+        }
+    }
+
+    private List<Double> readScenes(Path scenesFile) {
+        if (!Files.exists(scenesFile)) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(Files.readString(scenesFile), new TypeReference<List<Double>>() {
+            });
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not read scenes " + scenesFile, exception);
         }
     }
 

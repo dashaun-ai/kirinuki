@@ -194,4 +194,16 @@
         </plugins>
     </build>
 
+    <profiles>
+        <profile>
+            <id>sekisho</id>
+            <dependencies>
+                <dependency>
+                    <groupId>ai.dashaun</groupId>
+                    <artifactId>sekisho-client</artifactId>
+                    <version>0.1.0-SNAPSHOT</version>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
