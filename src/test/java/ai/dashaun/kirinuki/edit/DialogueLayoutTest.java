@@ -101,7 +101,7 @@ class DialogueLayoutTest {
         Shot shot = new Shot(0, 5, ShotBlock.SOURCE, null, null, null, null, null, null, null, ShotType.DIALOGUE_2UP,
                 null, null, null, null);
 
-        capturingLayout.render(source, List.of(new Word("hello world", 0.0, 5.0)), 0.0, 5.0, shot, scene,
+        capturingLayout.render(directory.resolve("source.mp4"), List.of(new Word("hello world", 0.0, 5.0)), 0.0, 5.0, shot, scene,
                 directory.resolve("dialogue-single-active.mp4"));
 
         var invocation = org.mockito.Mockito.mockingDetails(processRunner).getInvocations().stream().findFirst()
@@ -126,7 +126,7 @@ class DialogueLayoutTest {
         Shot shot = new Shot(0, 20, ShotBlock.SOURCE, null, null, null, null, null, null, null, ShotType.DIALOGUE_3UP,
                 null, List.of("2", "4", "5"), null, null);
 
-        capturingLayout.render(source, List.of(new Word("hello world", 0.0, 20.0)), 0.0, 20.0, shot, scene,
+        capturingLayout.render(directory.resolve("source.mp4"), List.of(new Word("hello world", 0.0, 20.0)), 0.0, 20.0, shot, scene,
                 directory.resolve("dialogue-three-grid.mp4"));
 
         var invocation = org.mockito.Mockito.mockingDetails(processRunner).getInvocations().stream().findFirst()
