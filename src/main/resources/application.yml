@@ -73,6 +73,8 @@ kirinuki:
       device: cpu
       compute-type: int8
       timeout: 2h
+    visual:
+      enabled: ${VISUAL_FEATURES_ENABLED:true}
     scoring:
       top-clips: 8
       min-score: 20

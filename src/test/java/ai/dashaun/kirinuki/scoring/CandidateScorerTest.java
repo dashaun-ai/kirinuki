@@ -228,12 +228,13 @@ class CandidateScorerTest {
     }
 
     @Test
-    void should_read_sibling_artifacts_and_pass_extracted_features_to_the_model() throws IOException {
+    void should_read_visual_features_and_pass_extracted_features_to_the_model() throws IOException {
         Candidate candidate = candidate(0, 10.0, 20.0);
         Path candidates = writeCandidates(List.of(candidate));
-        writeArtifact(Artifacts.FACES, new FaceTracks(100, 100,
-                List.of(new FaceTrack(1, List.of(new FaceSample(12.0, 1.0, 1.0, 10.0, 10.0, 0.5))))));
-        writeArtifact(Artifacts.SCREEN_ANALYSIS, new ScreenAnalysis(null, List.of(11.0), true));
+        writeArtifact(Artifacts.VISUAL_FEATURES, new ai.dashaun.kirinuki.vision.VisualFeatures(
+                new FaceTracks(100, 100,
+                        List.of(new FaceTrack(1, List.of(new FaceSample(12.0, 1.0, 1.0, 10.0, 10.0, 0.5))))),
+                new ScreenAnalysis(null, List.of(11.0), true)));
         writeArtifact(Artifacts.AUDIO_FEATURES, new AudioFeatures(List.of(new Silence(10.0, 12.5))));
         writeArtifact(Artifacts.SPEAKER_SEGMENTS, new SpeakerSegments(List.of(new SpeakerSegment(10.0, 20.0, 3, 1.0))));
         writeArtifact(Artifacts.SCENES, List.of(15.0));
@@ -264,7 +265,8 @@ class CandidateScorerTest {
     }
 
     private CandidateScorer scorer(Map<String, Object> configuration) {
-        return new CandidateScorer(properties(configuration), objectMapper, scoreClient, featureExtractor);
+        return new CandidateScorer(properties(configuration), objectMapper, scoreClient, featureExtractor,
+                new ai.dashaun.kirinuki.vision.VisualFeaturesReader(objectMapper));
     }
 
     private Path writeCandidates(List<Candidate> candidates) throws IOException {

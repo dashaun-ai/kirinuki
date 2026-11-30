@@ -21,6 +21,8 @@ import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.vision.FaceTracks;
 import ai.dashaun.kirinuki.vision.ScreenAnalysis;
 import ai.dashaun.kirinuki.vision.SpeakerSegments;
+import ai.dashaun.kirinuki.vision.VisualFeatures;
+import ai.dashaun.kirinuki.vision.VisualFeaturesReader;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,28 +36,31 @@ public class CandidateScorer {
     private final ObjectMapper objectMapper;
     private final CandidateScoreClient scoreClient;
     private final CandidateFeatureExtractor featureExtractor;
+    private final VisualFeaturesReader visualFeaturesReader;
 
     public CandidateScorer(KirinukiPipelineProperties properties, ObjectMapper objectMapper,
-            CandidateScoreClient scoreClient, CandidateFeatureExtractor featureExtractor) {
+            CandidateScoreClient scoreClient, CandidateFeatureExtractor featureExtractor,
+            VisualFeaturesReader visualFeaturesReader) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.scoreClient = scoreClient;
         this.featureExtractor = featureExtractor;
+        this.visualFeaturesReader = visualFeaturesReader;
     }
 
     public void score(Path candidatesFile, Path target, String videoTitle) {
         Path directory = candidatesFile.toAbsolutePath().getParent();
-        score(candidatesFile, directory.resolve(Artifacts.FACES), directory.resolve(Artifacts.SCREEN_ANALYSIS),
+        score(candidatesFile, directory.resolve(Artifacts.VISUAL_FEATURES),
                 directory.resolve(Artifacts.AUDIO_FEATURES), directory.resolve(Artifacts.SPEAKER_SEGMENTS),
                 directory.resolve(Artifacts.SCENES), target, videoTitle);
     }
 
-    public void score(Path candidatesFile, Path facesFile, Path screenFile, Path audioFeaturesFile,
+    public void score(Path candidatesFile, Path visualFeaturesFile, Path audioFeaturesFile,
             Path speakerSegmentsFile, Path scenesFile, Path target, String videoTitle) {
         List<Candidate> candidates = readCandidates(candidatesFile);
-        FaceTracks faces = readArtifact(facesFile, FaceTracks.class, FaceTracks.empty(), "faces");
-        ScreenAnalysis screen = readArtifact(screenFile, ScreenAnalysis.class, ScreenAnalysis.empty(),
-                "screen analysis");
+        VisualFeatures visual = visualFeaturesReader.read(visualFeaturesFile);
+        FaceTracks faces = visual.faces();
+        ScreenAnalysis screen = visual.screen();
         AudioFeatures audio = readArtifact(audioFeaturesFile, AudioFeatures.class, new AudioFeatures(List.of()),
                 "audio features");
         SpeakerSegments speakers = readArtifact(speakerSegmentsFile, SpeakerSegments.class, SpeakerSegments.empty(),

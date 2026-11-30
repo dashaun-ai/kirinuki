@@ -49,6 +49,9 @@ class ScreenAnalyzerTest {
         assertThat(analysis.screenRegion().x()).isGreaterThanOrEqualTo(0.0);
         assertThat(analysis.screenRegion().w()).isGreaterThan(0.0);
         assertThat(analysis.hasCode()).isTrue();
+        assertThat(analysis.samples()).isNotEmpty();
+        assertThat(analysis.samples()).anyMatch(ScreenSample::screenShare);
+        assertThat(analysis.samples()).allMatch(sample -> sample.t() >= 0.0);
     }
 
     @Test
@@ -62,6 +65,9 @@ class ScreenAnalyzerTest {
 
         ScreenAnalysis analysis = objectMapper.readValue(Files.readString(target), ScreenAnalysis.class);
         assertThat(analysis.hasCode()).isTrue();
+        assertThat(analysis.samples().getFirst().screenShare()).isFalse();
+        assertThat(analysis.samples().getLast().screenShare()).isTrue();
+        assertThat(analysis.screenChanges()).contains(22.0);
     }
 
     @Test

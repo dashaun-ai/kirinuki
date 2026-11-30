@@ -36,8 +36,7 @@ class ScoreCandidatesStage implements PipelineStage {
     public void run(Video video) {
         String videoId = video.getId().toString();
         candidateScorer.score(storageService.resolve(videoId, Artifacts.CANDIDATES),
-                storageService.resolve(videoId, Artifacts.FACES),
-                storageService.resolve(videoId, Artifacts.SCREEN_ANALYSIS),
+                storageService.resolve(videoId, Artifacts.VISUAL_FEATURES),
                 storageService.resolve(videoId, Artifacts.AUDIO_FEATURES),
                 storageService.resolve(videoId, Artifacts.SPEAKER_SEGMENTS),
                 storageService.resolve(videoId, Artifacts.SCENES),

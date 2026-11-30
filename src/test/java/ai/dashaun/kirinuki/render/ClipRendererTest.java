@@ -59,7 +59,8 @@ class ClipRendererTest {
     void should_pass_screen_analysis_to_roi_planner_for_framing() throws Exception {
         KirinukiPipelineProperties properties = properties("content-aware");
         ClipRenderer renderer = new ClipRenderer(objectMapper, transcriptReader, subtitleWriter, ffmpegClient,
-                boundaryRefiner, jumpCutPlanner, roiPlanner, properties);
+                boundaryRefiner, jumpCutPlanner, roiPlanner, properties,
+                new ai.dashaun.kirinuki.vision.VisualFeaturesReader(objectMapper));
 
         Path source = directory.resolve("source.mp4");
         Path transcript = directory.resolve("transcript.json");
@@ -94,8 +95,8 @@ class ClipRendererTest {
             return null;
         }).when(ffmpegClient).renderVertical(eq(source), anyDouble(), anyDouble(), any(), any(), any(), eq(PROFILE));
 
-        renderer.render(source, transcript, scored, scenes, audioFeatures, faces, speakerSegments, screen,
-                clipDirectory, target);
+        renderer.render(source, transcript, scored, scenes, audioFeatures, directory.resolve("visual-features.json"),
+                speakerSegments, clipDirectory, target);
 
         ArgumentCaptor<ScreenAnalysis> screenCaptor = ArgumentCaptor.forClass(ScreenAnalysis.class);
         verify(roiPlanner).plan(screenCaptor.capture(), any(), any(), anyDouble(), anyDouble(), eq(PROFILE),
@@ -111,7 +112,8 @@ class ClipRendererTest {
     void should_skip_roi_planner_when_framing_is_blur_fill() throws Exception {
         KirinukiPipelineProperties properties = properties("blur-fill");
         ClipRenderer renderer = new ClipRenderer(objectMapper, transcriptReader, subtitleWriter, ffmpegClient,
-                boundaryRefiner, jumpCutPlanner, roiPlanner, properties);
+                boundaryRefiner, jumpCutPlanner, roiPlanner, properties,
+                new ai.dashaun.kirinuki.vision.VisualFeaturesReader(objectMapper));
 
         Path source = directory.resolve("source.mp4");
         Path transcript = directory.resolve("transcript.json");
@@ -143,8 +145,8 @@ class ClipRendererTest {
             return null;
         }).when(ffmpegClient).renderVertical(eq(source), anyDouble(), anyDouble(), any(), any(), any(), eq(PROFILE));
 
-        renderer.render(source, transcript, scored, scenes, audioFeatures, faces, speakerSegments, screen,
-                clipDirectory, target);
+        renderer.render(source, transcript, scored, scenes, audioFeatures, directory.resolve("visual-features.json"),
+                speakerSegments, clipDirectory, target);
 
         verify(roiPlanner, never()).plan(any(), any(), any(), anyDouble(), anyDouble(), any(), any(), any());
         verify(ffmpegClient).renderVertical(eq(source), eq(0.0), anyDouble(), any(), any(), eq((FramingPlan) null),
@@ -155,7 +157,8 @@ class ClipRendererTest {
     void should_render_and_concatenate_segments_when_jump_cuts_are_enabled() throws Exception {
         KirinukiPipelineProperties properties = propertiesWithJumpCuts("blur-fill");
         ClipRenderer renderer = new ClipRenderer(objectMapper, transcriptReader, subtitleWriter, ffmpegClient,
-                boundaryRefiner, jumpCutPlanner, roiPlanner, properties);
+                boundaryRefiner, jumpCutPlanner, roiPlanner, properties,
+                new ai.dashaun.kirinuki.vision.VisualFeaturesReader(objectMapper));
 
         Path source = directory.resolve("source.mp4");
         Path transcript = directory.resolve("transcript.json");
@@ -187,8 +190,8 @@ class ClipRendererTest {
             return null;
         }).when(ffmpegClient).concatenateSegments(any(), any());
 
-        renderer.render(source, transcript, scored, scenes, audioFeatures, faces, speakerSegments, screen,
-                clipDirectory, target);
+        renderer.render(source, transcript, scored, scenes, audioFeatures, directory.resolve("visual-features.json"),
+                speakerSegments, clipDirectory, target);
 
         verify(ffmpegClient, never()).renderVertical(eq(source), anyDouble(), anyDouble(), any(), any(), any(),
                 eq(PROFILE));

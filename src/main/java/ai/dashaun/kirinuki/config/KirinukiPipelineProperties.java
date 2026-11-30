@@ -27,7 +27,7 @@ public record KirinukiPipelineProperties(
     }
 
     public record Visual(
-            @DefaultValue("false") boolean enabled,
+            @DefaultValue("true") boolean enabled,
             @DefaultValue("5s") Duration sampleInterval,
             @DefaultValue("0.6") double minConfidence,
             @DefaultValue("0.03") double minFaceScale) {

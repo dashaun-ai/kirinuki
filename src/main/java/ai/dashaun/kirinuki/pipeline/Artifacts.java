@@ -8,6 +8,7 @@ public final class Artifacts {
     public static final String SCENES = "scenes.json";
     public static final String AUDIO_FEATURES = "audio-features.json";
     public static final String FACES = "faces.json";
+    public static final String VISUAL_FEATURES = "visual-features.json";
     public static final String SPEAKER_SEGMENTS = "speaker-segments.json";
     public static final String SCREEN_ANALYSIS = "screen-analysis.json";
     public static final String SCENE = "scene.json";

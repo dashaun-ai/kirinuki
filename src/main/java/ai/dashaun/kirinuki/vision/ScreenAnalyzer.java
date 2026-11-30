@@ -122,16 +122,50 @@ public class ScreenAnalyzer {
             return emptyAnalysis();
         }
         List<ScreenRegion> regions = new ArrayList<>();
-        for (Mat frame : frames) {
+        List<ScreenSample> samples = new ArrayList<>();
+        for (int index = 0; index < frames.size(); index++) {
+            Mat frame = frames.get(index);
             ScreenRegion region = detectRegion(frame);
             if (region != null) {
                 regions.add(region);
             }
+            samples.add(new ScreenSample(timestamps.get(index), region, isScreenShare(frame, region)));
         }
         ScreenRegion region = aggregate(regions);
         List<Double> changes = region != null ? detectChanges(frames, region, timestamps) : List.of();
+        changes = addScreenShareTransitions(changes, samples);
         boolean hasCode = region != null && hasCodeLikeContent(frames, region);
-        return new ScreenAnalysis(region, changes, hasCode);
+        return new ScreenAnalysis(region, changes, hasCode, samples);
+    }
+
+    private List<Double> addScreenShareTransitions(List<Double> changes, List<ScreenSample> samples) {
+        List<Double> transitions = new ArrayList<>(changes);
+        for (int index = 1; index < samples.size(); index++) {
+            if (samples.get(index).screenShare() != samples.get(index - 1).screenShare()) {
+                transitions.add(samples.get(index).t());
+            }
+        }
+        return transitions.stream().distinct().sorted().toList();
+    }
+
+    private boolean isScreenShare(Mat frame, ScreenRegion region) {
+        if (region == null) {
+            return false;
+        }
+        Mat crop = cropRegion(frame, region);
+        Mat gray = new Mat();
+        Mat edges = new Mat();
+        try {
+            cvtColor(crop, gray, COLOR_BGR2GRAY);
+            Canny(gray, edges, 50, 150);
+            return horizontalEdgeScore(edges) > CODE_THRESHOLD
+                    || region.w() * region.h() >= 0.2
+                            && edgeDensity(edges, 0, edges.rows(), 0, edges.cols()) >= EDGE_THRESHOLD / 2;
+        } finally {
+            crop.release();
+            gray.release();
+            edges.release();
+        }
     }
 
     private ScreenRegion detectRegion(Mat frame) {

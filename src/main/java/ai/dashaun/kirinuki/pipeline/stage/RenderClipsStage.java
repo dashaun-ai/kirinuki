@@ -41,9 +41,8 @@ class RenderClipsStage implements PipelineStage {
                 storageService.resolve(videoId, Artifacts.SCORED),
                 storageService.resolve(videoId, Artifacts.SCENES),
                 storageService.resolve(videoId, Artifacts.AUDIO_FEATURES),
-                storageService.resolve(videoId, Artifacts.FACES),
+                storageService.resolve(videoId, Artifacts.VISUAL_FEATURES),
                 storageService.resolve(videoId, Artifacts.SPEAKER_SEGMENTS),
-                storageService.resolve(videoId, Artifacts.SCREEN_ANALYSIS),
                 storageService.resolve(videoId, Artifacts.CLIP_DIRECTORY),
                 storageService.temporaryFor(videoId, Artifacts.CLIPS));
     }

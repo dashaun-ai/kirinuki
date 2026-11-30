@@ -36,7 +36,8 @@ class SpeakerDiarizationStageTest {
         String videoId = UUID.randomUUID().toString();
         StorageService storageService = new StorageService(new KirinukiStorageProperties(tempDir));
         SpeakerDiarizationStage stage = new SpeakerDiarizationStage(storageService, new SpeakerDiarizer(),
-                new TranscriptReader(objectMapper), objectMapper);
+                new TranscriptReader(objectMapper),
+                new ai.dashaun.kirinuki.vision.VisualFeaturesReader(objectMapper), objectMapper);
         writeFaces(storageService, videoId);
         writeTranscript(storageService, videoId);
 

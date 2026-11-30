@@ -25,6 +25,8 @@ import ai.dashaun.kirinuki.vision.FaceTracks;
 import ai.dashaun.kirinuki.vision.RoiPlanner;
 import ai.dashaun.kirinuki.vision.ScreenAnalysis;
 import ai.dashaun.kirinuki.vision.SpeakerSegments;
+import ai.dashaun.kirinuki.vision.VisualFeatures;
+import ai.dashaun.kirinuki.vision.VisualFeaturesReader;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,10 +43,11 @@ public class ClipRenderer {
     private final JumpCutPlanner jumpCutPlanner;
     private final RoiPlanner roiPlanner;
     private final KirinukiPipelineProperties properties;
+    private final VisualFeaturesReader visualFeaturesReader;
 
     public ClipRenderer(ObjectMapper objectMapper, TranscriptReader transcriptReader, SubtitleWriter subtitleWriter,
             FfmpegClient ffmpegClient, BoundaryRefiner boundaryRefiner, JumpCutPlanner jumpCutPlanner,
-            RoiPlanner roiPlanner, KirinukiPipelineProperties properties) {
+            RoiPlanner roiPlanner, KirinukiPipelineProperties properties, VisualFeaturesReader visualFeaturesReader) {
         this.objectMapper = objectMapper;
         this.transcriptReader = transcriptReader;
         this.subtitleWriter = subtitleWriter;
@@ -53,17 +56,19 @@ public class ClipRenderer {
         this.jumpCutPlanner = jumpCutPlanner;
         this.roiPlanner = roiPlanner;
         this.properties = properties;
+        this.visualFeaturesReader = visualFeaturesReader;
     }
 
     public void render(Path source, Path transcript, Path scoredFile, Path scenesFile, Path audioFeaturesFile,
-            Path facesFile, Path speakerSegmentsFile, Path screenFile, Path clipDirectory, Path target) {
+            Path visualFeaturesFile, Path speakerSegmentsFile, Path clipDirectory, Path target) {
         List<ScoredCandidate> scored = readScored(scoredFile);
         List<Word> words = transcriptReader.readWords(transcript);
         List<Double> sceneCuts = readScenes(scenesFile);
         List<Silence> silences = readSilences(audioFeaturesFile);
-        FaceTracks faces = readFaces(facesFile);
+        VisualFeatures visual = visualFeaturesReader.read(visualFeaturesFile);
+        FaceTracks faces = visual.faces();
         SpeakerSegments speakerSegments = readSpeakerSegments(speakerSegmentsFile);
-        ScreenAnalysis screen = readScreen(screenFile);
+        ScreenAnalysis screen = visual.screen();
         MediaProfile profile = ffmpegClient.probeMediaProfile(source);
         createDirectory(clipDirectory);
 
@@ -185,18 +190,6 @@ public class ClipRenderer {
         }
     }
 
-    private FaceTracks readFaces(Path facesFile) {
-        if (!Files.exists(facesFile)) {
-            return FaceTracks.empty();
-        }
-        try {
-            return objectMapper.readValue(Files.readString(facesFile), FaceTracks.class);
-        } catch (IOException exception) {
-            log.warn("Could not read faces {}, continuing without reframing", facesFile, exception);
-            return FaceTracks.empty();
-        }
-    }
-
     private SpeakerSegments readSpeakerSegments(Path speakerSegmentsFile) {
         if (!Files.exists(speakerSegmentsFile)) {
             return SpeakerSegments.empty();
@@ -210,24 +203,12 @@ public class ClipRenderer {
         }
     }
 
-    private ScreenAnalysis readScreen(Path screenFile) {
-        if (!Files.exists(screenFile)) {
-            return ScreenAnalysis.empty();
-        }
-        try {
-            return objectMapper.readValue(Files.readString(screenFile), ScreenAnalysis.class);
-        } catch (IOException exception) {
-            log.warn("Could not read screen analysis {}, continuing without ROI framing", screenFile, exception);
-            return ScreenAnalysis.empty();
-        }
-    }
-
     private List<ScoredCandidate> readScored(Path scoredFile) {
         try {
             return objectMapper.readValue(Files.readString(scoredFile), new TypeReference<List<ScoredCandidate>>() {
             });
         } catch (IOException exception) {
-            throw new KirinukiException("Could not read scores " + scoredFile, exception);
+            throw new KirinukiException("Could not read scores from " + scoredFile, exception);
         }
     }
 

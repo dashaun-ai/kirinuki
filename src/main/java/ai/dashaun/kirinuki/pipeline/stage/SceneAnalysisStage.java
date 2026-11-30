@@ -21,26 +21,27 @@ import ai.dashaun.kirinuki.vision.FaceTracks;
 import ai.dashaun.kirinuki.vision.Scene;
 import ai.dashaun.kirinuki.vision.SceneSpeaker;
 import ai.dashaun.kirinuki.vision.ScreenAnalysis;
-import ai.dashaun.kirinuki.vision.ScreenAnalyzer;
 import ai.dashaun.kirinuki.vision.SpeakerActivity;
 import ai.dashaun.kirinuki.vision.SpeakerTracker;
+import ai.dashaun.kirinuki.vision.VisualFeatures;
+import ai.dashaun.kirinuki.vision.VisualFeaturesReader;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
 class SceneAnalysisStage implements PipelineStage {
 
     private final StorageService storageService;
-    private final ScreenAnalyzer screenAnalyzer;
     private final SpeakerTracker speakerTracker;
     private final TranscriptReader transcriptReader;
+    private final VisualFeaturesReader visualFeaturesReader;
     private final ObjectMapper objectMapper;
 
-    SceneAnalysisStage(StorageService storageService, ScreenAnalyzer screenAnalyzer, SpeakerTracker speakerTracker,
-            TranscriptReader transcriptReader, ObjectMapper objectMapper) {
+    SceneAnalysisStage(StorageService storageService, SpeakerTracker speakerTracker, TranscriptReader transcriptReader,
+            VisualFeaturesReader visualFeaturesReader, ObjectMapper objectMapper) {
         this.storageService = storageService;
-        this.screenAnalyzer = screenAnalyzer;
         this.speakerTracker = speakerTracker;
         this.transcriptReader = transcriptReader;
+        this.visualFeaturesReader = visualFeaturesReader;
         this.objectMapper = objectMapper;
     }
 
@@ -58,39 +59,14 @@ class SceneAnalysisStage implements PipelineStage {
     @ConcurrencyLimit(1)
     public void run(Video video) {
         String videoId = video.getId().toString();
-        Path source = storageService.resolve(videoId, Artifacts.SOURCE);
-        Path facesFile = storageService.resolve(videoId, Artifacts.FACES);
-        Path transcriptFile = storageService.resolve(videoId, Artifacts.TRANSCRIPT);
-        Path screenFile = storageService.temporaryFor(videoId, Artifacts.SCREEN_ANALYSIS);
-        Path target = storageService.temporaryFor(videoId, Artifacts.SCENE);
-
-        screenAnalyzer.analyze(source, screenFile);
-        FaceTracks faces = readFaces(facesFile);
-        List<Word> words = transcriptReader.readWords(transcriptFile);
+        VisualFeatures visual = visualFeaturesReader.read(storageService.resolve(videoId, Artifacts.VISUAL_FEATURES));
+        FaceTracks faces = visual.faces();
+        List<Word> words = transcriptReader.readWords(storageService.resolve(videoId, Artifacts.TRANSCRIPT));
         List<SpeakerActivity> speakers = speakerTracker.track(faces, words, 0.0, video.getDurationSeconds());
-        ScreenAnalysis screen = readScreen(screenFile);
+        ScreenAnalysis screen = visual.screen();
         Scene scene = new Scene(buildSpeakers(faces), speakers, screen.screenRegion(), screen.screenChanges(),
                 screen.hasCode(), faces);
-        write(scene, target);
-    }
-
-    private FaceTracks readFaces(Path facesFile) {
-        try {
-            if (!Files.exists(facesFile)) {
-                return FaceTracks.empty();
-            }
-            return objectMapper.readValue(Files.readString(facesFile), FaceTracks.class);
-        } catch (IOException exception) {
-            throw new KirinukiException("Could not read faces from " + facesFile, exception);
-        }
-    }
-
-    private ScreenAnalysis readScreen(Path screenFile) {
-        try {
-            return objectMapper.readValue(Files.readString(screenFile), ScreenAnalysis.class);
-        } catch (IOException exception) {
-            throw new KirinukiException("Could not read screen analysis from " + screenFile, exception);
-        }
+        write(scene, storageService.temporaryFor(videoId, Artifacts.SCENE));
     }
 
     private List<SceneSpeaker> buildSpeakers(FaceTracks faces) {
