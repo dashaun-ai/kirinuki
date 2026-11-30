@@ -66,4 +66,56 @@ class PlatformVariantTest {
                 .extracting(PlatformVariant::platform)
                 .isEqualTo("Shorts");
     }
+
+    @Test
+    void should_deserialize_legacy_platform_variants_without_losing_content() throws Exception {
+        String json = """
+                {
+                  "clipIndex": 1,
+                  "summary": "summary",
+                  "keywords": [],
+                  "tags": [],
+                  "platforms": [
+                    {
+                      "platform": "LinkedIn",
+                      "title": "Legacy LinkedIn title",
+                      "caption": "Legacy LinkedIn caption",
+                      "hashtags": ["java"],
+                      "callToAction": "Comment below"
+                    },
+                    {
+                      "platform": "Shorts",
+                      "title": "Legacy Shorts title",
+                      "caption": "Legacy Shorts caption",
+                      "hashtags": ["spring"],
+                      "callToAction": "Follow for more"
+                    }
+                  ]
+                }
+                """;
+
+        ClipContent deserialized = objectMapper.readValue(json, ClipContent.class);
+
+        assertThat(deserialized.platforms()).containsExactly(
+                new LinkedInVariant("LinkedIn", "Legacy LinkedIn caption", "Legacy LinkedIn title",
+                        List.of("java"), "Comment below"),
+                new TikTokVariant("Shorts", "Legacy Shorts caption", "Legacy Shorts title", List.of("spring")));
+    }
+
+    @Test
+    void should_deserialize_legacy_x_and_youtube_variants() throws Exception {
+        String json = """
+                [
+                  {"platform":"X","title":"Thread idea","caption":"Legacy tweet","hashtags":["java"]},
+                  {"platform":"YouTube","title":"Video title","caption":"Video description","hashtags":["spring"]}
+                ]
+                """;
+
+        List<PlatformVariant> deserialized = objectMapper.readValue(json,
+                objectMapper.getTypeFactory().constructCollectionType(List.class, PlatformVariant.class));
+
+        assertThat(deserialized).containsExactly(
+                new XVariant("X", "Legacy tweet", "Thread idea", List.of("java")),
+                new YouTubeVariant("YouTube", "Video title", "Video description", List.of("spring")));
+    }
 }
