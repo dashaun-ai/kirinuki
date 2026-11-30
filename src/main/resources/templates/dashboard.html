@@ -377,7 +377,7 @@
             <ul class="shot-list">${shots}</ul>
             ${stateBlock}
             <div class="de-config">Renderer: ${EDIT_RENDERER} · Multi-speaker: ${EDIT_MULTI_SPEAKER}</div>
-            <div class="callout-actions">${renderBtn}${reRenderBtn}${download}</div>
+            <div class="callout-actions"><a class="btn btn-primary" href="/videos/${VIDEO_ID}/clips/${clip.clipIndex}/editor">Open editor</a>${renderBtn}${reRenderBtn}${download}</div>
             <div class="de-status-line">designedEditStatus: QUEUED → RENDERING → READY</div>
         </div>`;
     }

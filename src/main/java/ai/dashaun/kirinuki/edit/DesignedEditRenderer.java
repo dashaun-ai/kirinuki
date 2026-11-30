@@ -62,6 +62,11 @@ public class DesignedEditRenderer {
 
     public void render(Path source, Path transcript, ScoredCandidate scored, EditPlan plan, String title,
             Path output) {
+        render(source, transcript, scored, plan, title, output, new ai.dashaun.kirinuki.editor.AudioMix(1.0, 0.0, null));
+    }
+
+    public void render(Path source, Path transcript, ScoredCandidate scored, EditPlan plan, String title,
+            Path output, ai.dashaun.kirinuki.editor.AudioMix audio) {
         if (plan.shots() == null || plan.shots().isEmpty()) {
             throw new KirinukiException("No shots in edit plan for clip " + plan.clipIndex());
         }
@@ -82,28 +87,33 @@ public class DesignedEditRenderer {
             segments.add(segment);
         }
 
-        editMixer.mix(source, clipStart, segments, plan.shots(), output);
+        editMixer.mix(source, clipStart, segments, plan.shots(), output, audio);
         cleanup(segmentsDir);
     }
 
     private void renderShot(Path source, List<Word> words, double clipStart, double clipDuration, Shot shot,
             Scene scene, String title, Path output) {
-        double shotStart = clipStart + Math.max(0, shot.in());
-        double shotEnd = clipStart + Math.min(shot.out(), clipDuration);
-        double duration = Math.max(0.1, shotEnd - shotStart);
-        shotEnd = shotStart + duration;
+        double duration = Math.max(0.1, shot.duration());
+        double shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
+        double shotEnd = shotStart + duration;
 
         log.info("Rendering shot type={} block={} for output={}", shot.type(), shot.block(), output.getFileName());
         if (shot.type() == ShotType.KINETIC && shot.kinetic() != null) {
             Path audioSlice = output.resolveSibling(output.getFileName() + ".wav");
-            extractAudioSlice(source, shotStart, duration, audioSlice);
-            kineticRenderer.render(shot.kinetic(), audioSlice, output);
+            Path visual = output.resolveSibling(output.getFileName() + ".visual.mp4");
+            try {
+                extractAudioSlice(source, shotStart, duration, audioSlice);
+                kineticRenderer.render(shot.kinetic(), audioSlice, visual);
+                burnCaptions(visual, words, shotStart, shotEnd, duration, shot, output);
+            } finally {
+                deleteVisual(visual);
+            }
             return;
         }
         if (shot.block() == ShotBlock.IMAGE && shot.imageQuery() != null && !shot.imageQuery().isBlank()) {
             var asset = brollLibrary.find(shot.imageQuery());
             if (asset.isPresent()) {
-                brollRenderer.render(shot, asset.get(), duration, output, properties);
+                brollRenderer.render(shot, asset.get(), words, shotStart, duration, output, properties);
                 return;
             }
         }
@@ -113,7 +123,47 @@ public class DesignedEditRenderer {
         } else if (shot.block() == ShotBlock.SOURCE) {
             renderSourceSegment(source, words, shotStart, shotEnd, duration, shot, output);
         } else {
-            renderDesignedSegment(duration, shot, title, output);
+            Path visual = output.resolveSibling(output.getFileName() + ".visual.mp4");
+            try {
+                renderDesignedSegment(duration, shot, title, visual);
+                burnCaptions(visual, words, shotStart, shotEnd, duration, shot, output);
+            } finally {
+                deleteVisual(visual);
+            }
+        }
+    }
+
+    private void burnCaptions(Path input, List<Word> words, double shotStart, double shotEnd, double duration,
+            Shot shot, Path output) {
+        Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
+        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
+        KirinukiPipelineProperties.Render render = properties.render();
+        String binary = properties.media().binary();
+        processRunner.run(binary, List.of(binary,
+                "-y",
+                "-hide_banner",
+                "-nostats",
+                "-i", input.toString(),
+                "-t", String.valueOf(duration),
+                "-vf", "subtitles=" + FfmpegClient.escapeFilterPath(subtitles),
+                "-map", "0:v:0",
+                "-map", "0:a:0?",
+                "-c:v", "libx264",
+                "-preset", render.preset(),
+                "-crf", String.valueOf(render.crf()),
+                "-c:a", "aac",
+                "-b:a", "128k",
+                "-ar", "48000",
+                "-r", "30",
+                "-pix_fmt", "yuv420p",
+                output.toString()), properties.media().timeout());
+    }
+
+    private void deleteVisual(Path visual) {
+        try {
+            Files.deleteIfExists(visual);
+        } catch (IOException exception) {
+            log.warn("Could not delete intermediate visual {}", visual, exception);
         }
     }
 
@@ -157,7 +207,7 @@ public class DesignedEditRenderer {
         double zoom = shot.zoom() != null && shot.zoom() > 1 ? shot.zoom() : 1.0;
 
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
-        subtitleWriter.write(words, shotStart, shotEnd, subtitles);
+        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
 
         StringBuilder filter = new StringBuilder();
         filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1".formatted(width * 2, height * 2));

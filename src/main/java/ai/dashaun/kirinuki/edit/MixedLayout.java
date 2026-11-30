@@ -42,16 +42,16 @@ class MixedLayout implements LayoutRenderer {
             log.warn("MIXED shot has no focus region — falling back to source layout");
             throw new KirinukiException("MIXED shot missing focus region");
         }
-        double shotStart = clipStart + Math.max(0, shot.in());
-        double shotEnd = clipStart + Math.min(shot.out(), clipDuration);
-        double duration = Math.max(0.1, shotEnd - shotStart);
+        double duration = Math.max(0.1, shot.duration());
+        double shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
+        double shotEnd = shotStart + duration;
 
         KirinukiPipelineProperties.Render render = properties.render();
         int width = render.width();
         int height = render.height();
 
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
-        subtitleWriter.write(words, shotStart, shotEnd, subtitles);
+        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
 
         Region focus = shot.focus();
         String codeCrop = "crop=iw*%f:ih*%f:iw*%f:ih*%f".formatted(focus.w(), focus.h(), focus.x(), focus.y());

@@ -46,7 +46,9 @@ class DialogueLayout implements LayoutRenderer {
         double duration = Math.max(0.1, shotEnd - shotStart);
 
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
-        subtitleWriter.write(words, shotStart, shotEnd, subtitles);
+        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
+        shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
+        shotEnd = shotStart + duration;
 
         KirinukiPipelineProperties.Render render = properties.render();
         int width = render.width();

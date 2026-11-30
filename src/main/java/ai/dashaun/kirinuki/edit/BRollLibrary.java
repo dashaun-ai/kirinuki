@@ -32,6 +32,10 @@ public class BRollLibrary {
         if (query == null || query.isBlank()) {
             return Optional.empty();
         }
+        Path direct = Path.of(query);
+        if (direct.isAbsolute() && Files.isRegularFile(direct) && supported(direct)) {
+            return Optional.of(direct);
+        }
         refreshIfExpired();
         List<String> keywords = Arrays.stream(query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
                 .filter(keyword -> !keyword.isBlank())

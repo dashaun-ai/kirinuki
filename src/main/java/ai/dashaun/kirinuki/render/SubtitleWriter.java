@@ -23,27 +23,19 @@ public class SubtitleWriter {
     }
 
     public void write(List<Word> words, double clipStart, double clipEnd, Path target) {
-        List<Word> inClip = words.stream()
-                .filter(word -> word.end() > clipStart && word.start() < clipEnd)
-                .toList();
+        write(words, clipStart, clipEnd, target, null, null);
+    }
 
-        boolean uppercase = properties.render().subtitleUppercase();
-        StringBuilder ass = new StringBuilder(header());
-        for (List<Word> caption : group(inClip)) {
-            double start = Math.max(0, caption.getFirst().start() - clipStart);
-            double end = Math.min(clipEnd - clipStart, caption.getLast().end() - clipStart);
-            String text = caption.stream().map(Word::text).reduce("", String::concat).strip();
-            if (text.isEmpty()) {
-                continue;
+    public void write(List<Word> words, double clipStart, double clipEnd, Path target, List<CaptionCue> customCues,
+            CaptionStyle requestedStyle) {
+        CaptionStyle style = requestedStyle == null ? configuredStyle() : requestedStyle;
+        StringBuilder ass = new StringBuilder(header(style));
+        if (style.enabled()) {
+            if (customCues == null) {
+                appendTranscriptCaptions(ass, words, clipStart, clipEnd, style);
+            } else {
+                appendCustomCaptions(ass, customCues, clipStart, clipEnd, style);
             }
-            if (uppercase) {
-                text = text.toUpperCase(Locale.ROOT);
-            }
-            String captionText = "karaoke".equals(properties.render().captionTemplate())
-                    ? karaokeText(caption, uppercase)
-                    : escapeAssText(text);
-            ass.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s%n".formatted(timestamp(start), timestamp(end),
-                    animationPrefix(), captionText));
         }
         try {
             Files.writeString(target, ass.toString());
@@ -52,27 +44,78 @@ public class SubtitleWriter {
         }
     }
 
-    private List<List<Word>> group(List<Word> words) {
-        int perCaption = properties.render().wordsPerCaption();
+    private void appendTranscriptCaptions(StringBuilder ass, List<Word> words, double clipStart, double clipEnd,
+            CaptionStyle style) {
+        List<Word> inClip = words.stream()
+                .filter(word -> word.end() > clipStart && word.start() < clipEnd)
+                .toList();
+        for (List<Word> caption : group(inClip, style.wordsPerCaption())) {
+            String text = caption.stream().map(Word::text).reduce("", String::concat).strip();
+            String captionText = "karaoke".equals(style.template())
+                    ? karaokeText(caption, style.uppercase())
+                    : escapeAssText(applyCase(text, style));
+            appendCaption(ass, caption.getFirst().start(), caption.getLast().end(), clipStart, clipEnd, captionText,
+                    style);
+        }
+    }
+
+    private void appendCustomCaptions(StringBuilder ass, List<CaptionCue> cues, double clipStart, double clipEnd,
+            CaptionStyle style) {
+        cues.stream()
+                .filter(cue -> cue.end() > clipStart && cue.start() < clipEnd)
+                .forEach(cue -> {
+                    String text = escapeAssText(applyCase(cue.text(), style));
+                    if ("karaoke".equals(style.template())) {
+                        long duration = Math.max(1, Math.round((cue.end() - cue.start()) * 100));
+                        text = "{\\k%d}".formatted(duration) + text;
+                    }
+                    appendCaption(ass, cue.start(), cue.end(), clipStart, clipEnd, text, style);
+                });
+    }
+
+    private void appendCaption(StringBuilder ass, double start, double end, double clipStart, double clipEnd,
+            String text, CaptionStyle style) {
+        if (text.isBlank()) {
+            return;
+        }
+        double rebasedStart = Math.max(0, start - clipStart);
+        double rebasedEnd = Math.min(clipEnd - clipStart, end - clipStart);
+        if (rebasedEnd <= rebasedStart) {
+            return;
+        }
+        ass.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s%n".formatted(timestamp(rebasedStart),
+                timestamp(rebasedEnd), animationPrefix(style), text));
+    }
+
+    private String applyCase(String text, CaptionStyle style) {
+        return style.uppercase() ? text.toUpperCase(Locale.ROOT) : text;
+    }
+
+    private List<List<Word>> group(List<Word> words, int perCaption) {
+        int size = Math.max(1, perCaption);
         List<List<Word>> captions = new ArrayList<>();
-        for (int index = 0; index < words.size(); index += perCaption) {
-            captions.add(words.subList(index, Math.min(index + perCaption, words.size())));
+        for (int index = 0; index < words.size(); index += size) {
+            captions.add(words.subList(index, Math.min(index + size, words.size())));
         }
         return captions;
     }
 
-    private String animationPrefix() {
+    private String animationPrefix(CaptionStyle style) {
         KirinukiPipelineProperties.Render render = properties.render();
-        return switch (render.captionTemplate()) {
+        return switch (style.template()) {
             case "static", "karaoke" -> "";
             case "fade" -> "{\\fad(150,150)}";
             case "pop" -> "{\\fscx80\\fscy80\\t(0,120,\\fscx110\\fscy110)\\t(120,200,\\fscx100\\fscy100)}";
             case "slide" -> {
                 int x = render.width() / 2;
-                int y = render.height() - render.subtitleMarginBottom();
+                int y = switch (style.position()) {
+                    case "top" -> style.marginBottom();
+                    case "middle" -> render.height() / 2;
+                    default -> render.height() - style.marginBottom();
+                };
                 yield "{\\move(%d,%d,%d,%d,0,200)}".formatted(x, y + 40, x, y);
             }
-            default -> throw new IllegalArgumentException("Unsupported caption template: " + render.captionTemplate());
+            default -> throw new IllegalArgumentException("Unsupported caption template: " + style.template());
         };
     }
 
@@ -80,10 +123,7 @@ public class SubtitleWriter {
         StringBuilder text = new StringBuilder();
         for (int index = 0; index < caption.size(); index++) {
             Word word = caption.get(index);
-            String wordText = word.text();
-            if (uppercase) {
-                wordText = wordText.toUpperCase(Locale.ROOT);
-            }
+            String wordText = uppercase ? word.text().toUpperCase(Locale.ROOT) : word.text();
             if (index == 0) {
                 wordText = wordText.stripLeading();
             }
@@ -104,8 +144,19 @@ public class SubtitleWriter {
                 .replace("\n", " ");
     }
 
-    private String header() {
+    private CaptionStyle configuredStyle() {
         KirinukiPipelineProperties.Render render = properties.render();
+        return new CaptionStyle(true, render.captionTemplate(), render.subtitleUppercase(), render.subtitleSize(),
+                render.subtitleMarginBottom(), render.wordsPerCaption(), "bottom");
+    }
+
+    private String header(CaptionStyle style) {
+        KirinukiPipelineProperties.Render render = properties.render();
+        int alignment = switch (style.position()) {
+            case "top" -> 8;
+            case "middle" -> 5;
+            default -> 2;
+        };
         return """
                 [Script Info]
                 ScriptType: v4.00+
@@ -114,12 +165,12 @@ public class SubtitleWriter {
 
                 [V4+ Styles]
                 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-                Style: Default,%s,%d,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,4,2,2,60,60,%d,1
+                Style: Default,%s,%d,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,4,2,%d,60,60,%d,1
 
                 [Events]
                 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-                """.formatted(render.width(), render.height(), render.subtitleFont(), render.subtitleSize(),
-                render.subtitleMarginBottom());
+                """.formatted(render.width(), render.height(), render.subtitleFont(), style.fontSize(), alignment,
+                style.marginBottom());
     }
 
     private String timestamp(double seconds) {

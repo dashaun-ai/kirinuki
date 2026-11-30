@@ -7,20 +7,28 @@ import java.util.Locale;
 
 import org.springframework.stereotype.Component;
 
+import ai.dashaun.kirinuki.candidate.Word;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.media.FfmpegClient;
+import ai.dashaun.kirinuki.render.SubtitleWriter;
 
 @Component
 public class BRollRenderer {
 
     private final ProcessRunner processRunner;
+    private final SubtitleWriter subtitleWriter;
 
-    public BRollRenderer(ProcessRunner processRunner) {
+    public BRollRenderer(ProcessRunner processRunner, SubtitleWriter subtitleWriter) {
         this.processRunner = processRunner;
+        this.subtitleWriter = subtitleWriter;
     }
 
-    public Path render(Shot shot, Path asset, double duration, Path output, KirinukiPipelineProperties properties) {
+    public Path render(Shot shot, Path asset, List<Word> words, double shotStart, double duration, Path output,
+            KirinukiPipelineProperties properties) {
         String binary = properties.media().binary();
+        Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
+        subtitleWriter.write(words, shotStart, shotStart + duration, subtitles, shot.captions(), shot.captionStyle());
         List<String> command = new ArrayList<>(List.of(binary,
                 "-y",
                 "-hide_banner",
@@ -36,7 +44,7 @@ public class BRollRenderer {
                 "-f", "lavfi",
                 "-i", "anullsrc=channel_layout=mono:sample_rate=48000",
                 "-t", String.valueOf(duration),
-                "-filter_complex", verticalFilter(shot, image, duration, properties),
+                "-filter_complex", verticalFilter(shot, image, duration, properties, subtitles),
                 "-map", "[vout]",
                 "-map", "1:a",
                 "-c:v", "libx264",
@@ -54,7 +62,7 @@ public class BRollRenderer {
     }
 
     private String verticalFilter(Shot shot, boolean image, double duration,
-            KirinukiPipelineProperties properties) {
+            KirinukiPipelineProperties properties, Path subtitles) {
         KirinukiPipelineProperties.Render render = properties.render();
         int width = render.width();
         int height = render.height();
@@ -72,13 +80,14 @@ public class BRollRenderer {
         return (source + "split=2[bg][fg];"
                 + "[bg]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=8:2,scale=%d:%d[b];"
                 + "[fg]scale=%d:-2,crop=%d:ih:(iw-%d)/2:0[f];"
-                + "[b][f]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[vout]")
+                + "[b][f]overlay=(W-w)/2:(H-h)/2,setsar=1,subtitles=%s,format=yuv420p[vout]")
                         .formatted(blurWidth, blurHeight, blurWidth, blurHeight, width, height,
-                                zoomed, width, width);
+                                zoomed, width, width, FfmpegClient.escapeFilterPath(subtitles));
     }
 
     private boolean isImage(Path asset) {
         String filename = asset.getFileName().toString().toLowerCase(Locale.ROOT);
-        return filename.endsWith(".jpg") || filename.endsWith(".jpeg") || filename.endsWith(".png");
+        return filename.endsWith(".jpg") || filename.endsWith(".jpeg") || filename.endsWith(".png")
+                || filename.endsWith(".webp");
     }
 }

@@ -17,6 +17,7 @@ import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.content.ClipContent;
 import ai.dashaun.kirinuki.content.PlatformVariant;
+import ai.dashaun.kirinuki.editor.EditorExportService;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.pipeline.PipelineStage;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
@@ -43,16 +44,18 @@ class PublishStage implements PipelineStage {
     private final Publisher publisher;
     private final List<SocialPublisher> socialPublishers;
     private final ObjectMapper objectMapper;
+    private final EditorExportService editorExportService;
 
     PublishStage(StorageService storageService, ClipReviewRepository clipReviewRepository,
             KirinukiPipelineProperties properties, Publisher publisher, List<SocialPublisher> socialPublishers,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, EditorExportService editorExportService) {
         this.storageService = storageService;
         this.clipReviewRepository = clipReviewRepository;
         this.properties = properties;
         this.publisher = publisher;
         this.socialPublishers = socialPublishers;
         this.objectMapper = objectMapper;
+        this.editorExportService = editorExportService;
     }
 
     @Override
@@ -149,8 +152,9 @@ class PublishStage implements PipelineStage {
         if (clip == null) {
             throw new KirinukiException("No rendered clip for approved index " + row.getClipIndex());
         }
-        Path source = storageService.resolve(row.getVideoId().toString(),
+        Path original = storageService.resolve(row.getVideoId().toString(),
                 Artifacts.CLIP_DIRECTORY + "/" + clip.video());
+        Path source = editorExportService.currentForPublish(row.getVideoId(), row.getClipIndex()).orElse(original);
         Path target = publishDir.resolve(clip.video());
         return new PublishableClip(row.getClipIndex(), content.summary(),
                 content.platforms().stream().map(PlatformVariant::platform).toList(), source, target);

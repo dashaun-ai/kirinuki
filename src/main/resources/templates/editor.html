@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title th:text="'Edit clip ' + ${clipIndex} + ' — ' + ${video.title}">Editor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/app.css}"/>
+    <link rel="stylesheet" th:href="@{/css/editor.css}"/>
+    <script th:src="@{/js/theme.js}" defer></script>
+    <script th:src="@{/js/editor.js}" defer></script>
+    <script>document.documentElement.dataset.theme = localStorage.getItem("kirinuki-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+</head>
+<body class="editor-body" th:attr="data-video-id=${video.id},data-clip-index=${clipIndex}">
+<header class="editor-header">
+    <div class="editor-header-left">
+        <a class="editor-back" th:href="@{/videos/{id}/dashboard(id=${video.id})}" aria-label="Back to review">←</a>
+        <span class="editor-brand">切り抜き</span>
+        <span class="editor-header-divider"></span>
+        <div class="editor-title-wrap">
+            <strong th:text="'Clip ' + ${clipIndex}">Clip 1</strong>
+            <span th:text="${video.title}">Video title</span>
+        </div>
+    </div>
+    <div class="editor-history-actions">
+        <button class="editor-icon-button" id="undoBtn" title="Undo (Ctrl Z)" disabled>↶</button>
+        <button class="editor-icon-button" id="redoBtn" title="Redo (Ctrl Shift Z)" disabled>↷</button>
+        <button class="editor-text-button" id="historyBtn">History</button>
+    </div>
+    <div class="editor-header-right">
+        <span class="save-status" id="saveStatus"><span class="save-dot"></span>Loading</span>
+        <button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
+        <a class="btn btn-ghost btn-sm" id="exportBtn" hidden download>Download export</a>
+        <button class="btn btn-primary btn-sm render-button" id="renderBtn">Render video</button>
+    </div>
+</header>
+
+<div class="editor-alert" id="editorAlert" hidden role="alert">
+    <span id="editorAlertText"></span>
+    <button id="dismissAlertBtn" type="button" aria-label="Dismiss notification">×</button>
+</div>
+
+<main class="editor-workspace">
+    <div class="editor-upper">
+        <aside class="editor-shots-panel">
+            <div class="editor-panel-heading">
+                <div><span class="editor-eyebrow">Story</span><h2>Shots</h2></div>
+                <span class="editor-count" id="shotCount">0</span>
+            </div>
+            <div class="editor-add-row">
+                <button id="addSourceBtn">+ Source</button>
+                <button id="addCardBtn">+ Card</button>
+                <button id="addBrollBtn">+ B-roll</button>
+            </div>
+            <div class="editor-shot-list" id="shotList"></div>
+            <div class="editor-panel-foot">Drag shots to reorder · select one to refine it</div>
+        </aside>
+
+        <section class="editor-preview-column">
+            <div class="preview-heading">
+                <div><span class="preview-mode-dot"></span><strong>Draft preview</strong></div>
+                <span id="previewResolution">1080 × 1920</span>
+            </div>
+            <div class="preview-stage-wrap">
+                <div class="preview-stage" id="previewStage">
+                    <video id="sourcePlayer" playsinline preload="metadata"></video>
+                    <img id="brollPreview" alt="B-roll preview" hidden/>
+                    <video id="brollVideoPreview" playsinline preload="metadata" muted loop hidden></video>
+                    <div class="designed-preview" id="designedPreview" hidden>
+                        <span class="designed-handle">&lt;/&gt; your_javaguy</span>
+                        <div class="designed-copy">
+                            <strong id="designedHeadline"></strong>
+                            <span id="designedSubline"></span>
+                            <pre id="designedLines"></pre>
+                        </div>
+                        <span class="designed-block" id="designedBlock"></span>
+                    </div>
+                    <div class="caption-preview" id="captionPreview" hidden></div>
+                </div>
+            </div>
+            <div class="preview-controls">
+                <button class="preview-control" id="previousShotBtn" title="Previous shot">|◀</button>
+                <button class="preview-control preview-play" id="playBtn" title="Play or pause (Space)">▶</button>
+                <button class="preview-control" id="nextShotBtn" title="Next shot">▶|</button>
+                <span class="preview-time"><b id="currentTime">0:00.0</b><span>/</span><span id="totalTime">0:00.0</span></span>
+                <span class="preview-note">B-roll plays with source audio · render for the final mix</span>
+            </div>
+        </section>
+
+        <aside class="editor-inspector">
+            <div class="inspector-tabs" role="tablist">
+                <button class="active" data-tab="design" role="tab">Design</button>
+                <button data-tab="captions" role="tab">Captions</button>
+                <button data-tab="audio" role="tab">Audio</button>
+                <button data-tab="assets" role="tab">Assets</button>
+            </div>
+            <div class="inspector-content">
+                <section id="designTab" class="inspector-tab"></section>
+                <section id="captionsTab" class="inspector-tab" hidden></section>
+                <section id="audioTab" class="inspector-tab" hidden></section>
+                <section id="assetsTab" class="inspector-tab" hidden>
+                    <div class="inspector-section-head"><div><span class="editor-eyebrow">Library</span><h3>Project assets</h3></div></div>
+                    <label class="asset-upload" for="assetInput">
+                        <span>↑</span><strong>Upload media</strong><small>Images, video or audio · up to 500 MB</small>
+                    </label>
+                    <input id="assetInput" type="file" accept="image/*,video/*,audio/*" hidden/>
+                    <div class="asset-upload-status" id="assetUploadStatus"></div>
+                    <div class="asset-grid" id="assetGrid"></div>
+                </section>
+            </div>
+        </aside>
+    </div>
+
+    <section class="editor-timeline-panel">
+        <div class="timeline-toolbar">
+            <div class="timeline-tools">
+                <button id="splitBtn" title="Split at playhead (S)">Split</button>
+                <button id="duplicateBtn" title="Duplicate shot">Duplicate</button>
+                <button id="deleteBtn" title="Delete shot (Delete)">Delete</button>
+                <span class="timeline-tool-divider"></span>
+                <button id="moveLeftBtn" title="Move shot left">← Move</button>
+                <button id="moveRightBtn" title="Move shot right">Move →</button>
+            </div>
+            <div class="timeline-zoom">
+                <span>Zoom</span><input id="timelineZoom" type="range" min="1" max="4" step="0.5" value="1"/>
+                <span class="timeline-duration" id="timelineDuration">0:00</span>
+            </div>
+        </div>
+        <div class="timeline-scroll" id="timelineScroll">
+            <div class="timeline-canvas" id="timelineCanvas">
+                <div class="timeline-ruler" id="timelineRuler"></div>
+                <div class="timeline-video-row">
+                    <div class="timeline-track-label">VIDEO</div>
+                    <div class="timeline-track" id="timelineTrack"></div>
+                </div>
+                <div class="timeline-caption-row">
+                    <div class="timeline-track-label">CAPTIONS</div>
+                    <div class="timeline-caption-track" id="timelineCaptionTrack"></div>
+                </div>
+                <div class="timeline-playhead" id="timelinePlayhead"></div>
+            </div>
+        </div>
+        <div class="timeline-footer"><span><kbd>S</kbd> split</span><span><kbd>Space</kbd> play</span><span><kbd>Delete</kbd> remove</span><span>Changes save automatically</span></div>
+    </section>
+</main>
+
+<div class="history-backdrop" id="historyBackdrop" hidden>
+    <aside class="history-drawer">
+        <div class="history-head"><div><span class="editor-eyebrow">Project</span><h2>Version history</h2></div><button id="closeHistoryBtn">×</button></div>
+        <p>Restore any saved version. Your current version remains available as a new revision.</p>
+        <div id="historyList" class="history-list"></div>
+    </aside>
+</div>
+
+<div class="editor-toast" id="editorToast" hidden></div>
+<script th:inline="javascript">
+    window.KIRINUKI_EDITOR = { videoId: [[${video.id}]], clipIndex: [[${clipIndex}]] };
+</script>
+</body>
+</html>

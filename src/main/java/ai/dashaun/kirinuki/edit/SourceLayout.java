@@ -33,9 +33,9 @@ class SourceLayout implements LayoutRenderer {
     @Override
     public void render(Path source, List<Word> words, double clipStart, double clipDuration, Shot shot, Scene scene,
             Path output) {
-        double shotStart = clipStart + Math.max(0, shot.in());
-        double shotEnd = clipStart + Math.min(shot.out(), clipDuration);
-        double duration = Math.max(0.1, shotEnd - shotStart);
+        double duration = Math.max(0.1, shot.duration());
+        double shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
+        double shotEnd = shotStart + duration;
 
         KirinukiPipelineProperties.Render render = properties.render();
         int width = render.width();
@@ -43,11 +43,19 @@ class SourceLayout implements LayoutRenderer {
         double zoom = shot.zoom() != null && shot.zoom() > 1 ? shot.zoom() : 1.0;
 
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
-        subtitleWriter.write(words, shotStart, shotEnd, subtitles);
+        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
 
         StringBuilder filter = new StringBuilder();
-        filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
-                .formatted(width * 2, height * 2));
+        if (shot.focus() != null) {
+            Region focus = shot.focus();
+            filter.append("[0:v]crop=iw*%f:ih*%f:iw*%f:ih*%f,"
+                    .formatted(focus.w(), focus.h(), focus.x(), focus.y()));
+            filter.append("scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
+                    .formatted(width * 2, height * 2));
+        } else {
+            filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
+                    .formatted(width * 2, height * 2));
+        }
         if (zoom > 1.0001) {
             filter.append(",crop=w=trunc(iw/%s/2)*2:h=trunc(ih/%s/2)*2:x=(iw-ow)/2:y=(ih-oh)/2,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
                     .formatted(zoom, zoom, width * 2, height * 2));

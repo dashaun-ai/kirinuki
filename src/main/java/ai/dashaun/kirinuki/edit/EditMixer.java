@@ -6,18 +6,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.editor.AudioMix;
 
 @Component
 public class EditMixer {
-
-    private static final Logger log = LoggerFactory.getLogger(EditMixer.class);
 
     private static final double TRANSITION_SECONDS = 0.2;
     private static final String LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11";
@@ -31,6 +28,10 @@ public class EditMixer {
     }
 
     public void mix(Path source, double clipStart, List<Path> segments, List<Shot> shots, Path output) {
+        mix(source, clipStart, segments, shots, output, new AudioMix(1.0, 0.0, null));
+    }
+
+    public void mix(Path source, double clipStart, List<Path> segments, List<Shot> shots, Path output, AudioMix audio) {
         if (segments.isEmpty()) {
             throw new KirinukiException("No segments to mix");
         }
@@ -42,38 +43,40 @@ public class EditMixer {
         createDirectory(output.getParent());
         List<Double> durations = probeDurations(segments);
         double transition = transitionDuration(durations);
-
-        double bedStart = clipStart + shots.get(0).in();
-        double bedDuration = shots.get(shots.size() - 1).out() - shots.get(0).in();
-        Path bed = output.resolveSibling(output.getFileName().toString() + ".bed.wav");
-
-        try {
-            extractSourceAudio(source, bedStart, bedDuration, bed);
-            String filter = buildFilter(segments.size(), durations, shots, transition);
-            runFfmpeg(segments, bed, filter, output);
-        } finally {
-            deleteIfExists(bed);
-        }
+        String filter = buildFilter(segments.size(), clipStart, durations, shots, transition, audio);
+        runFfmpeg(segments, source, audio, filter, output);
     }
 
-    private String buildFilter(int segmentCount, List<Double> durations, List<Shot> shots, double transition) {
-        int bedInput = segmentCount;
-        double bedOffset = shots.get(0).in();
+    private String buildFilter(int segmentCount, double clipStart, List<Double> durations, List<Shot> shots,
+            double transition, AudioMix audio) {
+        int sourceInput = segmentCount;
         StringBuilder filter = new StringBuilder();
 
         for (int index = 0; index < segmentCount; index++) {
-            double offset = shots.get(index).in() - bedOffset;
-            double duration = durations.get(index);
-            filter.append("[%d:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono[a%d];"
-                    .formatted(index, index));
+            double sourceStart = clipStart + shots.get(index).sourceInOrDefault();
             filter.append("[%d:a]atrim=start=%.3f:duration=%.3f,asetpts=PTS-STARTPTS,"
-                    .formatted(bedInput, offset, duration));
-            filter.append("aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono[bed%d];"
-                    .formatted(index));
-            filter.append("[a%d][bed%d]amix=inputs=2:duration=first:dropout_transition=0[mixed%d];"
-                    .formatted(index, index, index));
+                    .formatted(sourceInput, sourceStart, durations.get(index)));
+            filter.append("aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono,volume=%.3f[mixed%d];"
+                    .formatted(audio.sourceVolume(), index));
         }
 
+        appendVideoTrack(filter, segmentCount, durations, transition);
+        appendAudioTrack(filter, segmentCount, transition);
+
+        double outputDuration = durations.stream().mapToDouble(Double::doubleValue).sum()
+                - transition * Math.max(0, segmentCount - 1);
+        filter.append("[amixed]%s[voice];".formatted(LOUDNORM));
+        if (audio.musicPath() != null && !audio.musicPath().isBlank() && audio.musicVolume() > 0) {
+            filter.append("[%d:a]atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[music];"
+                    .formatted(sourceInput + 1, outputDuration, audio.musicVolume()));
+            filter.append("[voice][music]amix=inputs=2:duration=first:dropout_transition=0[aout]");
+        } else {
+            filter.append("[voice]anull[aout]");
+        }
+        return filter.toString();
+    }
+
+    private void appendVideoTrack(StringBuilder filter, int segmentCount, List<Double> durations, double transition) {
         if (segmentCount == 1) {
             filter.append("[0:v]format=yuv420p[vout];");
         } else if (segmentCount == 2) {
@@ -93,12 +96,13 @@ public class EditMixer {
                 }
             }
         }
+    }
 
+    private void appendAudioTrack(StringBuilder filter, int segmentCount, double transition) {
         if (segmentCount == 1) {
-            filter.append("[mixed0]%s[aout]".formatted(LOUDNORM));
+            filter.append("[mixed0]anull[amixed];");
         } else if (segmentCount == 2) {
             filter.append("[mixed0][mixed1]acrossfade=d=%.3f[amixed];".formatted(transition));
-            filter.append("[amixed]%s[aout]".formatted(LOUDNORM));
         } else {
             filter.append("[mixed0][mixed1]acrossfade=d=%.3f[at0];".formatted(transition));
             for (int index = 1; index < segmentCount - 1; index++) {
@@ -110,10 +114,7 @@ public class EditMixer {
                     filter.append("[amixed];");
                 }
             }
-            filter.append("[amixed]%s[aout]".formatted(LOUDNORM));
         }
-
-        return filter.toString();
     }
 
     private double cumulativeDuration(List<Double> durations, int upToIndex) {
@@ -150,23 +151,7 @@ public class EditMixer {
         }
     }
 
-    private void extractSourceAudio(Path source, double start, double duration, Path target) {
-        String binary = properties.media().binary();
-        processRunner.run(binary, List.of(binary,
-                "-y",
-                "-hide_banner",
-                "-nostats",
-                "-ss", String.valueOf(start),
-                "-t", String.valueOf(duration),
-                "-i", source.toString(),
-                "-vn",
-                "-ac", "1",
-                "-ar", "16000",
-                "-c:a", "pcm_s16le",
-                target.toString()), properties.media().timeout());
-    }
-
-    private void runFfmpeg(List<Path> segments, Path bed, String filter, Path output) {
+    private void runFfmpeg(List<Path> segments, Path source, AudioMix audio, String filter, Path output) {
         KirinukiPipelineProperties.Render render = properties.render();
         List<String> command = new ArrayList<>();
         command.add(properties.media().binary());
@@ -178,7 +163,13 @@ public class EditMixer {
             command.add(segment.toString());
         }
         command.add("-i");
-        command.add(bed.toString());
+        command.add(source.toString());
+        if (audio.musicPath() != null && !audio.musicPath().isBlank() && audio.musicVolume() > 0) {
+            command.add("-stream_loop");
+            command.add("-1");
+            command.add("-i");
+            command.add(audio.musicPath());
+        }
         command.add("-filter_complex");
         command.add(filter);
         command.add("-map");
@@ -201,6 +192,7 @@ public class EditMixer {
         command.add("30");
         command.add("-pix_fmt");
         command.add("yuv420p");
+        command.add("-shortest");
         command.add(output.toString());
         processRunner.run(properties.media().binary(), command, properties.media().timeout());
     }
@@ -213,14 +205,6 @@ public class EditMixer {
             Files.createDirectories(path);
         } catch (IOException exception) {
             throw new KirinukiException("Could not create directory " + path, exception);
-        }
-    }
-
-    private void deleteIfExists(Path path) {
-        try {
-            Files.deleteIfExists(path);
-        } catch (IOException exception) {
-            log.warn("Could not delete temporary bed file {}", path, exception);
         }
     }
 }

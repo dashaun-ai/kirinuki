@@ -1,0 +1,1040 @@
+(() => {
+    const config = window.KIRINUKI_EDITOR;
+    if (!config) return;
+
+    const $ = id => document.getElementById(id);
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const esc = value => String(value ?? "").replace(/[&<>"']/g,
+        c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const base = `/videos/${config.videoId}/clips/${config.clipIndex}/editor`;
+    const state = {
+        project: null,
+        doc: null,
+        revision: 0,
+        selectedShotId: null,
+        timelineTime: 0,
+        zoom: 1,
+        dirty: false,
+        conflict: false,
+        sequence: 0,
+        undo: [],
+        redo: [],
+        saveTimer: null,
+        savingPromise: null,
+        renderTimer: null,
+        draggingId: null,
+        seeking: false,
+        activeTab: "design",
+        toastTimer: null
+    };
+
+    const player = $("sourcePlayer");
+    const brollPlayer = $("brollVideoPreview");
+    const BLOCKS = ["SOURCE", "SLAM", "HIGHLIGHT", "TERMINAL", "CODE", "LOGO_WALL", "DIAGRAM", "STAMP",
+        "COUNTER", "IMAGE", "OUTRO"];
+    const TYPES = ["SPEAKER", "CODE", "DIALOGUE_2UP", "DIALOGUE_3UP", "MIXED", "KINETIC"];
+
+    async function api(path, options = {}) {
+        const response = await fetch(path, {
+            ...options,
+            headers: options.body instanceof FormData ? options.headers : { "Content-Type": "application/json", ...(options.headers || {}) }
+        });
+        if (response.status === 409) {
+            state.conflict = true;
+            setSaveStatus("Version conflict", "error");
+            showAlert("This project changed in another window. Reload the page before making more edits.");
+            throw new Error("Project version conflict");
+        }
+        if (!response.ok) {
+            let message = `Request failed (${response.status})`;
+            try {
+                const problem = await response.json();
+                message = problem.detail || problem.title || message;
+            } catch (ignored) {
+            }
+            throw new Error(message);
+        }
+        return response.status === 204 ? null : response.json();
+    }
+
+    function showAlert(message) {
+        $("editorAlertText").textContent = message;
+        $("editorAlert").hidden = false;
+    }
+
+    function clearAlert() {
+        $("editorAlert").hidden = true;
+    }
+
+    function toast(message) {
+        clearTimeout(state.toastTimer);
+        $("editorToast").textContent = message;
+        $("editorToast").hidden = false;
+        state.toastTimer = setTimeout(() => { $("editorToast").hidden = true; }, 2600);
+    }
+
+    function formatTime(seconds, tenths = true) {
+        const safe = Math.max(0, Number(seconds) || 0);
+        const minutes = Math.floor(safe / 60);
+        const secs = Math.floor(safe % 60);
+        const decimal = Math.floor((safe % 1) * 10);
+        return `${minutes}:${String(secs).padStart(2, "0")}${tenths ? "." + decimal : ""}`;
+    }
+
+    function selectedShot() {
+        return state.doc?.shots.find(shot => shot.id === state.selectedShotId) || null;
+    }
+
+    function selectedIndex() {
+        return state.doc?.shots.findIndex(shot => shot.id === state.selectedShotId) ?? -1;
+    }
+
+    function assetFor(reference) {
+        if (!reference?.startsWith("asset:")) return null;
+        const name = reference.substring(6);
+        return state.project.assets.find(asset => asset.name === name) || null;
+    }
+
+    function setSaveStatus(text, kind = "") {
+        $("saveStatus").className = "save-status " + kind;
+        $("saveStatus").innerHTML = `<span class="save-dot"></span>${esc(text)}`;
+    }
+
+    function markDirty() {
+        state.sequence++;
+        state.dirty = true;
+        setSaveStatus("Unsaved changes", "dirty");
+        scheduleSave();
+    }
+
+    function scheduleSave(delay = 700) {
+        clearTimeout(state.saveTimer);
+        if (state.conflict) return;
+        state.saveTimer = setTimeout(() => saveNow(), delay);
+    }
+
+    async function saveNow() {
+        clearTimeout(state.saveTimer);
+        if (state.conflict || !state.dirty) return !state.conflict;
+        if (state.savingPromise) return state.savingPromise;
+        const sequence = state.sequence;
+        const document = clone(state.doc);
+        setSaveStatus("Saving…", "dirty");
+        state.savingPromise = (async () => {
+            try {
+                const response = await api(`${base}/project`, {
+                    method: "PUT",
+                    body: JSON.stringify({ revision: state.revision, document })
+                });
+                state.revision = response.revision;
+                updateProjectMetadata(response);
+                state.dirty = state.sequence !== sequence;
+                setSaveStatus(state.dirty ? "Unsaved changes" : "All changes saved", state.dirty ? "dirty" : "");
+                return true;
+            } catch (error) {
+                setSaveStatus("Save failed", "error");
+                showAlert(error.message);
+                return false;
+            } finally {
+                state.savingPromise = null;
+            }
+        })();
+        const saved = await state.savingPromise;
+        if (state.dirty && !state.conflict) scheduleSave(100);
+        return saved;
+    }
+
+    async function flushSaves() {
+        for (let attempt = 0; attempt < 5 && state.dirty && !state.conflict; attempt++) {
+            if (!await saveNow()) return false;
+        }
+        return !state.dirty && !state.conflict;
+    }
+
+    function updateProjectMetadata(response) {
+        state.project = { ...state.project, ...response, document: undefined };
+        state.project.assets = response.assets || state.project.assets || [];
+        renderHeader();
+        renderAssets();
+    }
+
+    async function loadProject() {
+        try {
+            const response = await api(`${base}/project`);
+            state.project = response;
+            state.doc = response.document;
+            state.revision = response.revision;
+            state.selectedShotId = state.doc.shots[0]?.id || null;
+            state.timelineTime = 0;
+            player.src = response.sourceUrl;
+            player.volume = Math.min(1, state.doc.audio.sourceVolume);
+            setSaveStatus("All changes saved");
+            renderAll();
+            if (["QUEUED", "RENDERING"].includes(response.status)) scheduleRenderRefresh();
+        } catch (error) {
+            showAlert(error.message);
+            setSaveStatus("Could not load", "error");
+        }
+    }
+
+    function snapshot() {
+        return { doc: clone(state.doc), selectedShotId: state.selectedShotId, timelineTime: state.timelineTime };
+    }
+
+    function restoreSnapshot(value) {
+        state.doc = clone(value.doc);
+        state.selectedShotId = value.selectedShotId;
+        state.timelineTime = value.timelineTime;
+        renderAll();
+        seekTimeline(state.timelineTime);
+        markDirty();
+    }
+
+    function pushUndo(value = snapshot()) {
+        state.undo.push(value);
+        if (state.undo.length > 100) state.undo.shift();
+        state.redo = [];
+    }
+
+    function mutate(callback, normalize = false) {
+        if (!state.doc || state.conflict) return;
+        pushUndo();
+        callback();
+        if (normalize) normalizeTimeline();
+        state.doc.duration = state.doc.shots.reduce((sum, shot) => sum + (shot.out - shot.in), 0);
+        renderAll();
+        markDirty();
+    }
+
+    function undo() {
+        if (!state.undo.length) return;
+        state.redo.push(snapshot());
+        restoreSnapshot(state.undo.pop());
+    }
+
+    function redo() {
+        if (!state.redo.length) return;
+        state.undo.push(snapshot());
+        restoreSnapshot(state.redo.pop());
+    }
+
+    function normalizeTimeline() {
+        let cursor = 0;
+        state.doc.shots.forEach(shot => {
+            const duration = Math.max(0.1, shot.out - shot.in);
+            shot.in = cursor;
+            shot.out = cursor + duration;
+            cursor = shot.out;
+        });
+    }
+
+    function newShot(block, duration = 3) {
+        const current = selectedShot();
+        const sourceIn = Math.min(current?.sourceIn ?? 0, Math.max(0, state.doc.sourceDuration - duration));
+        const id = crypto.randomUUID();
+        return {
+            id, in: 0, out: duration, sourceIn, block,
+            headline: block === "HIGHLIGHT" ? "Your headline" : block === "OUTRO" ? "Follow for more" : null,
+            subline: block === "HIGHLIGHT" ? "Add supporting context" : null,
+            lines: null, logos: null, imageQuery: null, zoom: 1, transition: null,
+            type: "SPEAKER", speaker: null, speakers: null, kinetic: null, focus: null,
+            captions: null, captionStyle: null
+        };
+    }
+
+    function addShot(block) {
+        const shot = newShot(block);
+        if (block === "IMAGE") {
+            const asset = state.project.assets.find(item => item.kind === "image" || item.kind === "video");
+            if (!asset) {
+                switchTab("assets");
+                toast("Upload an image or video first");
+                return;
+            }
+            shot.imageQuery = "asset:" + asset.name;
+        }
+        mutate(() => {
+            const index = selectedIndex();
+            state.doc.shots.splice(index < 0 ? state.doc.shots.length : index + 1, 0, shot);
+            state.selectedShotId = shot.id;
+            state.timelineTime = shot.in;
+        }, true);
+        seekTimeline(selectedShot().in);
+    }
+
+    function splitSelected() {
+        const shot = selectedShot();
+        if (!shot) return;
+        const offset = state.timelineTime - shot.in;
+        if (offset < 0.1 || shot.out - state.timelineTime < 0.1) {
+            toast("Place the playhead at least 0.1 seconds from both edges");
+            return;
+        }
+        mutate(() => {
+            const index = selectedIndex();
+            const right = clone(shot);
+            right.id = crypto.randomUUID();
+            shot.out = state.timelineTime;
+            right.in = state.timelineTime;
+            right.sourceIn = shot.sourceIn + offset;
+            state.doc.shots.splice(index + 1, 0, right);
+            state.selectedShotId = right.id;
+        });
+    }
+
+    function duplicateSelected() {
+        const shot = selectedShot();
+        if (!shot) return;
+        mutate(() => {
+            const copy = clone(shot);
+            copy.id = crypto.randomUUID();
+            state.doc.shots.splice(selectedIndex() + 1, 0, copy);
+            state.selectedShotId = copy.id;
+        }, true);
+    }
+
+    function deleteSelected() {
+        if (!selectedShot()) return;
+        if (state.doc.shots.length === 1) {
+            toast("A project needs at least one shot");
+            return;
+        }
+        mutate(() => {
+            const index = selectedIndex();
+            state.doc.shots.splice(index, 1);
+            const next = state.doc.shots[Math.min(index, state.doc.shots.length - 1)];
+            state.selectedShotId = next.id;
+            state.timelineTime = next.in;
+        }, true);
+        seekTimeline(state.timelineTime);
+    }
+
+    function moveSelected(direction) {
+        const index = selectedIndex();
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= state.doc.shots.length) return;
+        mutate(() => {
+            const [shot] = state.doc.shots.splice(index, 1);
+            state.doc.shots.splice(target, 0, shot);
+            state.timelineTime = target === 0 ? 0 : state.doc.shots[target - 1].out;
+        }, true);
+    }
+
+    function reorder(draggedId, targetId) {
+        if (!draggedId || draggedId === targetId) return;
+        const from = state.doc.shots.findIndex(shot => shot.id === draggedId);
+        const to = state.doc.shots.findIndex(shot => shot.id === targetId);
+        if (from < 0 || to < 0) return;
+        mutate(() => {
+            const [shot] = state.doc.shots.splice(from, 1);
+            state.doc.shots.splice(to, 0, shot);
+            state.selectedShotId = shot.id;
+            state.timelineTime = shot.in;
+        }, true);
+    }
+
+    function renderAll() {
+        if (!state.doc) return;
+        renderHeader();
+        renderShotList();
+        renderInspector();
+        renderCaptions();
+        renderAudio();
+        renderAssets();
+        renderTimeline();
+        updatePreviewVisuals();
+        updateTimeUI();
+        $("undoBtn").disabled = !state.undo.length;
+        $("redoBtn").disabled = !state.redo.length;
+    }
+
+    function renderHeader() {
+        if (!state.project) return;
+        const status = state.project.status;
+        const rendering = status === "QUEUED" || status === "RENDERING";
+        const previousExport = state.project.renderedRevision != null
+            && state.project.renderedRevision !== state.project.revision;
+        $("renderBtn").disabled = rendering || state.conflict;
+        $("renderBtn").textContent = rendering ? "Rendering…"
+            : status === "FAILED" ? "Retry render"
+            : previousExport || status === "DRAFT" && state.project.revision > 1 ? "Render latest changes" : "Render video";
+        $("exportBtn").hidden = !state.project.exportUrl;
+        $("exportBtn").textContent = previousExport ? "Download previous export" : "Download export";
+        $("exportBtn").title = previousExport ? "This export does not include your latest edits" : "";
+        if (state.project.exportUrl) $("exportBtn").href = state.project.exportUrl;
+        if (status === "FAILED" && state.project.lastError) showAlert("Render failed: " + state.project.lastError);
+    }
+
+    function renderShotList() {
+        $("shotCount").textContent = state.doc.shots.length;
+        $("shotList").innerHTML = state.doc.shots.map((shot, index) => `
+            <button class="editor-shot-item ${shot.id === state.selectedShotId ? "selected" : ""}" draggable="true"
+                    data-shot-id="${esc(shot.id)}">
+                <span class="shot-number">${index + 1}</span>
+                <span class="shot-list-copy"><strong>${esc(shot.headline || shot.block.replaceAll("_", " "))}</strong>
+                    <span>${esc(shot.type || "SPEAKER")} · source ${formatTime(shot.sourceIn, false)}</span></span>
+                <span class="shot-list-duration">${(shot.out - shot.in).toFixed(1)}s</span>
+            </button>`).join("");
+    }
+
+    function options(values, current) {
+        return values.map(value => `<option value="${value}" ${value === current ? "selected" : ""}>${value.replaceAll("_", " ")}</option>`).join("");
+    }
+
+    function renderInspector() {
+        const shot = selectedShot();
+        if (!shot) {
+            $("designTab").innerHTML = '<div class="inspector-empty">Select a shot to adjust its design and timing.</div>';
+            return;
+        }
+        const focus = shot.focus || { x: 0, y: 0, w: 1, h: 1 };
+        $("designTab").innerHTML = `
+            <div class="inspector-section-head"><div><span class="editor-eyebrow">Selected shot</span><h3>${esc(shot.block.replaceAll("_", " "))}</h3></div></div>
+            <div class="inspector-group">
+                <div class="inspector-group-title">Content</div>
+                <div class="editor-field"><label>Block</label><select data-shot-field="block">${options(BLOCKS, shot.block)}</select></div>
+                <div class="editor-field"><label>Layout</label><select data-shot-field="type">${options(TYPES, shot.type || "SPEAKER")}</select></div>
+                <div class="editor-field"><label>Headline</label><textarea data-shot-field="headline">${esc(shot.headline)}</textarea></div>
+                <div class="editor-field"><label>Supporting text</label><textarea data-shot-field="subline">${esc(shot.subline)}</textarea></div>
+                <div class="editor-field"><label>Lines <span class="editor-range-value">one per line</span></label><textarea data-shot-field="lines">${esc((shot.lines || []).join("\n"))}</textarea></div>
+                <div class="editor-field"><label>Speakers <span class="editor-range-value">comma separated</span></label><input data-shot-field="speakers" value="${esc((shot.speakers || []).join(", "))}"/></div>
+            </div>
+            <div class="inspector-group">
+                <div class="inspector-group-title">Timing</div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Duration</label><input type="number" min="0.1" max="${state.doc.sourceDuration}" step="0.1" data-shot-field="duration" value="${(shot.out - shot.in).toFixed(2)}"/></div>
+                    <div class="editor-field"><label>Source start</label><input type="number" min="0" max="${state.doc.sourceDuration}" step="0.1" data-shot-field="sourceIn" value="${shot.sourceIn.toFixed(2)}"/></div>
+                </div>
+                <div class="editor-field"><label>Zoom <span class="editor-range-value">${Number(shot.zoom || 1).toFixed(2)}×</span></label><input type="range" min="1" max="2" step="0.01" data-shot-field="zoom" value="${shot.zoom || 1}"/></div>
+                <p class="editor-help">Timeline and source positions are independent, so reordering never changes the footage inside a shot.</p>
+            </div>
+            <div class="inspector-group">
+                <div class="inspector-group-title">Manual crop</div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>X</label><input type="number" min="0" max="1" step="0.01" data-focus-field="x" value="${focus.x}"/></div>
+                    <div class="editor-field"><label>Y</label><input type="number" min="0" max="1" step="0.01" data-focus-field="y" value="${focus.y}"/></div>
+                </div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Width</label><input type="number" min="0.05" max="1" step="0.01" data-focus-field="w" value="${focus.w}"/></div>
+                    <div class="editor-field"><label>Height</label><input type="number" min="0.05" max="1" step="0.01" data-focus-field="h" value="${focus.h}"/></div>
+                </div>
+                <p class="editor-help">Normalized source coordinates. Use 0, 0, 1, 1 for the full frame. Cropping applies to speaker, code and mixed layouts.</p>
+            </div>`;
+    }
+
+    function renderCaptions() {
+        const style = state.doc.captionStyle;
+        $("captionsTab").innerHTML = `
+            <div class="caption-settings">
+                <div class="inspector-section-head"><div><span class="editor-eyebrow">Subtitle track</span><h3>Captions</h3></div><span class="editor-count">${state.doc.captions.length}</span></div>
+                <label class="editor-check"><input type="checkbox" data-style-field="enabled" ${style.enabled ? "checked" : ""}/>Show captions</label>
+                <label class="editor-check"><input type="checkbox" data-style-field="uppercase" ${style.uppercase ? "checked" : ""}/>Uppercase text</label>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Animation</label><select data-style-field="template">${options(["static", "pop", "fade", "slide", "karaoke"], style.template)}</select></div>
+                    <div class="editor-field"><label>Position</label><select data-style-field="position">${options(["bottom", "middle", "top"], style.position)}</select></div>
+                </div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Font size</label><input type="number" min="20" max="160" data-style-field="fontSize" value="${style.fontSize}"/></div>
+                    <div class="editor-field"><label>Margin</label><input type="number" min="0" max="800" data-style-field="marginBottom" value="${style.marginBottom}"/></div>
+                </div>
+                <button class="small-action" id="addCaptionBtn">+ Add caption at playhead</button>
+            </div>
+            <div class="caption-list">${state.doc.captions.map(cue => {
+                const active = player.currentTime >= cue.start && player.currentTime <= cue.end;
+                return `<div class="caption-item ${active ? "active" : ""}" data-caption-id="${esc(cue.id)}">
+                    <div class="caption-item-head">
+                        <input type="number" step="0.1" min="0" data-caption-field="startRelative" data-caption-id="${esc(cue.id)}" value="${(cue.start - state.doc.sourceStart).toFixed(2)}"/>
+                        <span>to</span>
+                        <input type="number" step="0.1" min="0" data-caption-field="endRelative" data-caption-id="${esc(cue.id)}" value="${(cue.end - state.doc.sourceStart).toFixed(2)}"/>
+                        <button data-delete-caption="${esc(cue.id)}" title="Delete caption">×</button>
+                    </div>
+                    <textarea data-caption-field="text" data-caption-id="${esc(cue.id)}">${esc(cue.text)}</textarea>
+                </div>`;
+            }).join("")}</div>`;
+    }
+
+    function renderAudio() {
+        const audio = state.doc.audio;
+        const musicAssets = state.project.assets.filter(asset => asset.kind === "audio");
+        $("audioTab").innerHTML = `
+            <div class="inspector-section-head"><div><span class="editor-eyebrow">Sound</span><h3>Audio mix</h3></div></div>
+            <div class="inspector-group">
+                <div class="editor-field"><label>Source volume <span class="editor-range-value">${Math.round(audio.sourceVolume * 100)}%</span></label>
+                    <input type="range" min="0" max="2" step="0.05" data-audio-field="sourceVolume" value="${audio.sourceVolume}"/></div>
+                <p class="editor-help">The source audio follows each shot when you split, reorder or duplicate it.</p>
+            </div>
+            <div class="inspector-group">
+                <div class="editor-field"><label>Background music</label><select data-audio-field="musicPath">
+                    <option value="">No music</option>${musicAssets.map(asset => `<option value="asset:${esc(asset.name)}" ${audio.musicPath === "asset:" + asset.name ? "selected" : ""}>${esc(asset.name)}</option>`).join("")}
+                </select></div>
+                <div class="editor-field"><label>Music volume <span class="editor-range-value">${Math.round(audio.musicVolume * 100)}%</span></label>
+                    <input type="range" min="0" max="1" step="0.05" data-audio-field="musicVolume" value="${audio.musicVolume}"/></div>
+                <p class="editor-help">Music loops under the full export. The draft preview plays source narration; music is included in the final render.</p>
+            </div>`;
+    }
+
+    function renderAssets() {
+        if (!state.project) return;
+        const assets = state.project.assets || [];
+        $("assetGrid").innerHTML = assets.length ? assets.map(asset => `
+            <div class="asset-card">
+                ${asset.kind === "image" ? `<img src="${esc(asset.url)}" alt="${esc(asset.name)}"/>` : asset.kind === "video" ? `<video src="${esc(asset.url)}" muted></video>` : '<div class="asset-audio-icon">♪</div>'}
+                <div class="asset-card-body"><div class="asset-card-name" title="${esc(asset.name)}">${esc(asset.name)}</div>
+                    <button data-use-asset="${esc(asset.name)}" data-asset-kind="${asset.kind}">${asset.kind === "audio" ? "Use as music" : "Use as B-roll"}</button></div>
+            </div>`).join("") : '<div class="inspector-empty">No uploaded assets yet.</div>';
+    }
+
+    function pixelsPerSecond() {
+        return 14 * state.zoom;
+    }
+
+    function renderTimeline() {
+        const duration = Math.max(0.1, state.doc.duration);
+        const pps = pixelsPerSecond();
+        const width = Math.max(1, duration * pps);
+        $("timelineCanvas").style.width = `calc(62px + ${width + 50}px)`;
+        $("timelineTrack").style.width = width + "px";
+        $("timelineCaptionTrack").style.width = width + "px";
+        $("timelineTrack").innerHTML = state.doc.shots.map(shot => `
+            <div class="timeline-shot ${esc(shot.block)} ${shot.id === state.selectedShotId ? "selected" : ""}"
+                 draggable="true" data-shot-id="${esc(shot.id)}" style="left:${shot.in * pps}px;width:${Math.max(5, (shot.out - shot.in) * pps)}px">
+                <span class="trim-handle left" data-trim="left" data-shot-id="${esc(shot.id)}"></span>
+                <div class="timeline-shot-copy"><strong>${esc(shot.headline || shot.block)}</strong><span>${(shot.out - shot.in).toFixed(1)}s · ${esc(shot.type || "SPEAKER")}</span></div>
+                <span class="trim-handle right" data-trim="right" data-shot-id="${esc(shot.id)}"></span>
+            </div>`).join("");
+        const marks = [];
+        const step = duration > 120 ? 15 : duration > 45 ? 10 : 5;
+        for (let time = 0; time <= duration; time += step) {
+            marks.push(`<span class="ruler-mark" style="left:${time * pps}px">${formatTime(time, false)}</span>`);
+        }
+        $("timelineRuler").innerHTML = marks.join("");
+        $("timelineCaptionTrack").innerHTML = state.doc.captions.map(cue => captionTimelineBar(cue, pps)).join("");
+        $("timelineDuration").textContent = formatTime(duration, false);
+        updatePlayhead();
+    }
+
+    function captionTimelineBar(cue, pps) {
+        const midpoint = (cue.start + cue.end) / 2 - state.doc.sourceStart;
+        const shot = state.doc.shots.find(item => midpoint >= item.sourceIn && midpoint <= item.sourceIn + (item.out - item.in));
+        if (!shot) return "";
+        const sourceStart = Math.max(cue.start - state.doc.sourceStart, shot.sourceIn);
+        const sourceEnd = Math.min(cue.end - state.doc.sourceStart, shot.sourceIn + (shot.out - shot.in));
+        const start = shot.in + sourceStart - shot.sourceIn;
+        const end = shot.in + sourceEnd - shot.sourceIn;
+        return `<span class="timeline-caption-cue" style="left:${start * pps}px;width:${Math.max(2, (end - start) * pps)}px"></span>`;
+    }
+
+    function updatePlayhead() {
+        if (!state.doc) return;
+        $("timelinePlayhead").style.left = `${62 + state.timelineTime * pixelsPerSecond()}px`;
+    }
+
+    function updateTimeUI() {
+        $("currentTime").textContent = formatTime(state.timelineTime);
+        $("totalTime").textContent = formatTime(state.doc?.duration || 0);
+        updatePlayhead();
+    }
+
+    function updatePreviewVisuals() {
+        const shot = selectedShot();
+        if (!shot) return;
+        const broll = shot.block === "IMAGE" ? assetFor(shot.imageQuery) : null;
+        const videoBroll = broll?.kind === "video";
+        const designed = shot.block !== "SOURCE" && shot.block !== "IMAGE";
+        player.style.visibility = designed || broll ? "hidden" : "visible";
+        $("brollPreview").hidden = broll?.kind !== "image";
+        if (broll?.kind === "image") $("brollPreview").src = broll.url;
+        brollPlayer.hidden = !videoBroll;
+        if (videoBroll) {
+            if (brollPlayer.getAttribute("src") !== broll.url) {
+                brollPlayer.src = broll.url;
+                brollPlayer.load();
+            }
+            syncVideoBroll(shot);
+            if (!player.paused) brollPlayer.play().catch(error => toast(error.message));
+        } else {
+            brollPlayer.pause();
+        }
+        $("designedPreview").hidden = !designed;
+        if (designed) {
+            $("designedHeadline").textContent = shot.headline || shot.block.replaceAll("_", " ");
+            $("designedSubline").textContent = shot.subline || "";
+            $("designedLines").textContent = (shot.lines || []).join("\n");
+        }
+        $("designedBlock").textContent = shot.block.replaceAll("_", " ");
+        updateCaptionPreview();
+    }
+
+    function syncVideoBroll(shot) {
+        if (brollPlayer.hidden || !Number.isFinite(brollPlayer.duration) || brollPlayer.duration <= 0) return;
+        const local = Math.max(0, state.timelineTime - shot.in);
+        brollPlayer.currentTime = local % brollPlayer.duration;
+    }
+
+    function updateCaptionPreview() {
+        const style = state.doc.captionStyle;
+        const cue = state.doc.captions.find(item => player.currentTime >= item.start && player.currentTime <= item.end);
+        const element = $("captionPreview");
+        if (!style.enabled || !cue) {
+            element.hidden = true;
+            state.activeCaptionId = null;
+            return;
+        }
+        const changed = state.activeCaptionId !== cue.id;
+        state.activeCaptionId = cue.id;
+        element.hidden = false;
+        element.textContent = style.uppercase ? cue.text.toUpperCase() : cue.text;
+        element.style.fontSize = Math.max(9, style.fontSize / 4.2) + "px";
+        element.className = `caption-preview ${style.position} ${changed ? style.template : ""}`;
+    }
+
+    function shotAt(time) {
+        return state.doc.shots.find(shot => time >= shot.in && time < shot.out) || state.doc.shots[state.doc.shots.length - 1];
+    }
+
+    function seekTimeline(time) {
+        if (!state.doc || !Number.isFinite(player.duration)) return;
+        state.timelineTime = Math.max(0, Math.min(time, state.doc.duration));
+        const shot = shotAt(state.timelineTime === state.doc.duration ? Math.max(0, state.timelineTime - .001) : state.timelineTime);
+        if (!shot) return;
+        state.selectedShotId = shot.id;
+        const local = Math.max(0, Math.min(state.timelineTime - shot.in, shot.out - shot.in - .01));
+        const sourceTime = state.doc.sourceStart + shot.sourceIn + local;
+        state.seeking = true;
+        player.currentTime = sourceTime;
+        renderShotList();
+        renderInspector();
+        renderTimeline();
+        updatePreviewVisuals();
+        updateTimeUI();
+    }
+
+    function playPause() {
+        if (!state.doc) return;
+        if (!player.paused || !brollPlayer.paused) {
+            player.pause();
+            brollPlayer.pause();
+            $("playBtn").textContent = "▶";
+            return;
+        }
+        if (state.timelineTime >= state.doc.duration - .02) seekTimeline(0);
+        const shot = selectedShot();
+        const broll = shot?.block === "IMAGE" ? assetFor(shot.imageQuery) : null;
+        const playback = [player.play()];
+        if (broll?.kind === "video") {
+            syncVideoBroll(shot);
+            playback.push(brollPlayer.play());
+        }
+        Promise.all(playback).then(() => { $("playBtn").textContent = "Ⅱ"; }).catch(error => toast(error.message));
+    }
+
+    function stepShot(direction) {
+        const index = selectedIndex();
+        const next = state.doc.shots[index + direction];
+        if (next) seekTimeline(next.in);
+    }
+
+    function selectShot(id, seek = true) {
+        const shot = state.doc.shots.find(item => item.id === id);
+        if (!shot) return;
+        state.selectedShotId = id;
+        if (seek) seekTimeline(shot.in);
+        else {
+            renderShotList();
+            renderInspector();
+            renderTimeline();
+            updatePreviewVisuals();
+        }
+    }
+
+    function switchTab(name) {
+        state.activeTab = name;
+        document.querySelectorAll("[data-tab]").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+        ["design", "captions", "audio", "assets"].forEach(tab => { $(tab + "Tab").hidden = tab !== name; });
+    }
+
+    function updateShotField(field, value) {
+        mutate(() => {
+            const shot = selectedShot();
+            if (field === "duration") {
+                const duration = Math.max(.1, Math.min(Number(value), state.doc.sourceDuration));
+                shot.out = shot.in + duration;
+                normalizeTimeline();
+            } else if (field === "sourceIn") {
+                shot.sourceIn = Math.max(0, Math.min(Number(value), state.doc.sourceDuration - (shot.out - shot.in)));
+            } else if (field === "zoom") {
+                shot.zoom = Number(value);
+            } else if (field === "lines") {
+                shot.lines = value.split("\n").map(line => line.trim()).filter(Boolean);
+            } else if (field === "speakers") {
+                shot.speakers = value.split(",").map(item => item.trim()).filter(Boolean);
+            } else if (["headline", "subline"].includes(field)) {
+                shot[field] = value;
+            } else {
+                shot[field] = value;
+            }
+        });
+    }
+
+    function updateFocusField(field, value) {
+        mutate(() => {
+            const shot = selectedShot();
+            const focus = shot.focus || { x: 0, y: 0, w: 1, h: 1 };
+            focus[field] = Number(value);
+            focus.x = Math.max(0, Math.min(1, focus.x));
+            focus.y = Math.max(0, Math.min(1, focus.y));
+            focus.w = Math.max(.05, Math.min(1 - focus.x, focus.w));
+            focus.h = Math.max(.05, Math.min(1 - focus.y, focus.h));
+            shot.focus = focus;
+        });
+    }
+
+    function updateCaption(cueId, field, value) {
+        mutate(() => {
+            const cue = state.doc.captions.find(item => item.id === cueId);
+            if (!cue) return;
+            const sourceEnd = state.doc.sourceStart + state.doc.sourceDuration;
+            if (field === "text") cue.text = value;
+            if (field === "startRelative") cue.start = Math.max(state.doc.sourceStart,
+                Math.min(cue.end - .1, state.doc.sourceStart + Number(value)));
+            if (field === "endRelative") cue.end = Math.min(sourceEnd,
+                Math.max(cue.start + .1, state.doc.sourceStart + Number(value)));
+        });
+    }
+
+    function addCaption() {
+        const shot = selectedShot();
+        if (!shot) return;
+        const sourceEnd = state.doc.sourceStart + state.doc.sourceDuration;
+        const desired = state.doc.sourceStart + shot.sourceIn + Math.max(0, state.timelineTime - shot.in);
+        const start = Math.min(desired, sourceEnd - .1);
+        mutate(() => {
+            state.doc.captions.push({ id: crypto.randomUUID(), start, end: Math.min(start + 2, sourceEnd), text: "New caption" });
+            state.doc.captions.sort((a, b) => a.start - b.start);
+        });
+        switchTab("captions");
+    }
+
+    function insertAsset(name, kind) {
+        if (kind === "audio") {
+            mutate(() => {
+                state.doc.audio.musicPath = "asset:" + name;
+                if (state.doc.audio.musicVolume === 0) state.doc.audio.musicVolume = .2;
+            });
+            switchTab("audio");
+            return;
+        }
+        const shot = selectedShot();
+        if (!shot) return;
+        mutate(() => {
+            shot.block = "IMAGE";
+            shot.imageQuery = "asset:" + name;
+            shot.type = "SPEAKER";
+            shot.kinetic = null;
+        });
+        switchTab("design");
+    }
+
+    async function uploadAsset(file) {
+        if (!file) return;
+        const data = new FormData();
+        data.append("file", file);
+        $("assetUploadStatus").textContent = "Uploading " + file.name + "…";
+        try {
+            await api(`/videos/${config.videoId}/editor/assets`, { method: "POST", body: data });
+            const response = await api(`${base}/project`);
+            updateProjectMetadata(response);
+            renderAudio();
+            $("assetUploadStatus").textContent = "Upload complete";
+            toast("Asset added to this video");
+        } catch (error) {
+            $("assetUploadStatus").textContent = error.message;
+        } finally {
+            $("assetInput").value = "";
+        }
+    }
+
+    async function renderVideo() {
+        if (!await flushSaves()) return;
+        clearAlert();
+        try {
+            const response = await api(`${base}/render`, { method: "POST" });
+            updateProjectMetadata(response);
+            toast("Render started — you can keep editing");
+            scheduleRenderRefresh();
+        } catch (error) {
+            showAlert(error.message);
+        }
+    }
+
+    function scheduleRenderRefresh(delay = 1600) {
+        clearTimeout(state.renderTimer);
+        state.renderTimer = setTimeout(async () => {
+            try {
+                const response = await api(`${base}/project`);
+                const previous = state.project.status;
+                updateProjectMetadata(response);
+                if (["QUEUED", "RENDERING"].includes(response.status)) scheduleRenderRefresh();
+                if (response.status === "READY" && previous !== "READY") {
+                    clearAlert();
+                    toast("Your edited video is ready to download");
+                }
+                if (response.status === "FAILED") showAlert(response.lastError || "Render failed");
+            } catch (error) {
+                showAlert("Could not refresh render status. Retrying…");
+                scheduleRenderRefresh(Math.min(delay * 2, 10000));
+            }
+        }, delay);
+    }
+
+    async function openHistory() {
+        $("historyBackdrop").hidden = false;
+        $("closeHistoryBtn").focus();
+        $("historyList").innerHTML = '<div class="inspector-empty">Loading versions…</div>';
+        try {
+            const revisions = await api(`${base}/revisions`);
+            $("historyList").innerHTML = revisions.map(revision => `
+                <div class="history-item"><div><strong>Version ${revision.revision}${revision.revision === state.revision ? " · current" : ""}</strong>
+                    <span>${new Date(revision.createdAt).toLocaleString()}</span></div>
+                    <button data-restore-revision="${revision.revision}" ${revision.revision === state.revision ? "disabled" : ""}>Restore</button></div>`).join("");
+        } catch (error) {
+            $("historyList").textContent = error.message;
+        }
+    }
+
+    async function restoreRevision(revision) {
+        if (!await flushSaves()) return;
+        try {
+            const response = await api(`${base}/revisions/${revision}/restore`, {
+                method: "POST", body: JSON.stringify({ revision: state.revision })
+            });
+            pushUndo();
+            state.doc = response.document;
+            state.revision = response.revision;
+            state.selectedShotId = state.doc.shots[0]?.id;
+            state.timelineTime = 0;
+            updateProjectMetadata(response);
+            state.dirty = false;
+            $("historyBackdrop").hidden = true;
+            setSaveStatus("Version restored");
+            renderAll();
+            seekTimeline(0);
+        } catch (error) {
+            showAlert(error.message);
+        }
+    }
+
+    function startTrim(event) {
+        const handle = event.target.closest("[data-trim]");
+        if (!handle) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const shot = state.doc.shots.find(item => item.id === handle.dataset.shotId);
+        if (!shot) return;
+        const before = snapshot();
+        const startX = event.clientX;
+        const original = clone(shot);
+        const side = handle.dataset.trim;
+        const pps = pixelsPerSecond();
+        const onMove = move => {
+            const delta = (move.clientX - startX) / pps;
+            const duration = original.out - original.in;
+            if (side === "right") {
+                const maximum = state.doc.sourceDuration - original.sourceIn;
+                const next = Math.max(.1, Math.min(maximum, duration + delta));
+                shot.out = shot.in + next;
+            } else {
+                const next = Math.max(.1, Math.min(original.sourceIn + duration, duration - delta));
+                shot.sourceIn = original.sourceIn + duration - next;
+                shot.out = shot.in + next;
+            }
+            normalizeTimeline();
+            state.doc.duration = state.doc.shots.reduce((sum, item) => sum + item.out - item.in, 0);
+            renderTimeline();
+            updateTimeUI();
+        };
+        const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            pushUndo(before);
+            renderAll();
+            markDirty();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp, { once: true });
+    }
+
+    function bindEvents() {
+        $("undoBtn").addEventListener("click", undo);
+        $("redoBtn").addEventListener("click", redo);
+        $("historyBtn").addEventListener("click", openHistory);
+        $("dismissAlertBtn").addEventListener("click", clearAlert);
+        $("closeHistoryBtn").addEventListener("click", () => {
+            $("historyBackdrop").hidden = true;
+            $("historyBtn").focus();
+        });
+        $("historyBackdrop").addEventListener("click", event => {
+            if (event.target === $("historyBackdrop")) $("historyBackdrop").hidden = true;
+        });
+        $("historyList").addEventListener("click", event => {
+            const button = event.target.closest("[data-restore-revision]");
+            if (button) restoreRevision(Number(button.dataset.restoreRevision));
+        });
+        $("renderBtn").addEventListener("click", renderVideo);
+        $("addSourceBtn").addEventListener("click", () => addShot("SOURCE"));
+        $("addCardBtn").addEventListener("click", () => addShot("HIGHLIGHT"));
+        $("addBrollBtn").addEventListener("click", () => addShot("IMAGE"));
+        $("splitBtn").addEventListener("click", splitSelected);
+        $("duplicateBtn").addEventListener("click", duplicateSelected);
+        $("deleteBtn").addEventListener("click", deleteSelected);
+        $("moveLeftBtn").addEventListener("click", () => moveSelected(-1));
+        $("moveRightBtn").addEventListener("click", () => moveSelected(1));
+        $("playBtn").addEventListener("click", playPause);
+        $("previousShotBtn").addEventListener("click", () => stepShot(-1));
+        $("nextShotBtn").addEventListener("click", () => stepShot(1));
+        $("timelineZoom").addEventListener("input", event => { state.zoom = Number(event.target.value); renderTimeline(); });
+        $("assetInput").addEventListener("change", event => uploadAsset(event.target.files[0]));
+
+        document.querySelector(".inspector-tabs").addEventListener("click", event => {
+            const button = event.target.closest("[data-tab]");
+            if (button) switchTab(button.dataset.tab);
+        });
+
+        $("shotList").addEventListener("click", event => {
+            const item = event.target.closest("[data-shot-id]");
+            if (item) selectShot(item.dataset.shotId);
+        });
+        $("timelineTrack").addEventListener("click", event => {
+            if (event.target.closest("[data-trim]")) return;
+            const item = event.target.closest("[data-shot-id]");
+            if (item) {
+                const rect = $("timelineTrack").getBoundingClientRect();
+                const time = (event.clientX - rect.left) / pixelsPerSecond();
+                state.selectedShotId = item.dataset.shotId;
+                seekTimeline(time);
+            } else {
+                const rect = $("timelineTrack").getBoundingClientRect();
+                seekTimeline((event.clientX - rect.left) / pixelsPerSecond());
+            }
+        });
+        $("timelineTrack").addEventListener("pointerdown", startTrim);
+
+        [$("shotList"), $("timelineTrack")].forEach(container => {
+            container.addEventListener("dragstart", event => {
+                const item = event.target.closest("[data-shot-id]");
+                if (!item || event.target.closest("[data-trim]")) return;
+                state.draggingId = item.dataset.shotId;
+                item.classList.add("dragging");
+                event.dataTransfer.effectAllowed = "move";
+            });
+            container.addEventListener("dragend", event => {
+                event.target.closest("[data-shot-id]")?.classList.remove("dragging");
+                state.draggingId = null;
+            });
+            container.addEventListener("dragover", event => event.preventDefault());
+            container.addEventListener("drop", event => {
+                event.preventDefault();
+                const item = event.target.closest("[data-shot-id]");
+                if (item) reorder(state.draggingId, item.dataset.shotId);
+            });
+        });
+
+        $("designTab").addEventListener("change", event => {
+            if (event.target.dataset.shotField) updateShotField(event.target.dataset.shotField, event.target.value);
+            if (event.target.dataset.focusField) updateFocusField(event.target.dataset.focusField, event.target.value);
+        });
+        $("captionsTab").addEventListener("change", event => {
+            if (event.target.dataset.styleField) {
+                const field = event.target.dataset.styleField;
+                const value = event.target.type === "checkbox" ? event.target.checked : ["fontSize", "marginBottom"].includes(field) ? Number(event.target.value) : event.target.value;
+                mutate(() => { state.doc.captionStyle[field] = value; });
+            }
+            if (event.target.dataset.captionField) updateCaption(event.target.dataset.captionId, event.target.dataset.captionField, event.target.value);
+        });
+        $("captionsTab").addEventListener("click", event => {
+            if (event.target.id === "addCaptionBtn") addCaption();
+            const remove = event.target.closest("[data-delete-caption]");
+            if (remove) mutate(() => {
+                state.doc.captions = state.doc.captions.filter(cue => cue.id !== remove.dataset.deleteCaption);
+            });
+            const item = event.target.closest(".caption-item[data-caption-id]");
+            if (item && !event.target.matches("input,textarea,button")) {
+                const cue = state.doc.captions.find(caption => caption.id === item.dataset.captionId);
+                if (cue) player.currentTime = cue.start;
+            }
+        });
+        $("audioTab").addEventListener("change", event => {
+            const field = event.target.dataset.audioField;
+            if (!field) return;
+            mutate(() => {
+                state.doc.audio[field] = field === "musicPath" ? event.target.value || null : Number(event.target.value);
+            });
+            player.volume = Math.min(1, state.doc.audio.sourceVolume);
+        });
+        $("assetsTab").addEventListener("click", event => {
+            const button = event.target.closest("[data-use-asset]");
+            if (button) insertAsset(button.dataset.useAsset, button.dataset.assetKind);
+        });
+
+        player.addEventListener("loadedmetadata", () => seekTimeline(state.timelineTime));
+        player.addEventListener("seeked", () => { state.seeking = false; updateCaptionPreview(); });
+        player.addEventListener("pause", () => {
+            brollPlayer.pause();
+            $("playBtn").textContent = "▶";
+        });
+        brollPlayer.addEventListener("loadedmetadata", () => {
+            const shot = selectedShot();
+            if (shot) syncVideoBroll(shot);
+        });
+        player.addEventListener("timeupdate", () => {
+            updateCaptionPreview();
+            if (state.seeking || player.paused || !state.doc) return;
+            const shot = selectedShot();
+            if (!shot) return;
+            const local = player.currentTime - state.doc.sourceStart - shot.sourceIn;
+            if (local >= (shot.out - shot.in) - .04) {
+                const next = state.doc.shots[selectedIndex() + 1];
+                if (next) seekTimeline(next.in);
+                else {
+                    player.pause();
+                    state.timelineTime = state.doc.duration;
+                    updateTimeUI();
+                }
+                return;
+            }
+            state.timelineTime = shot.in + Math.max(0, local);
+            updateTimeUI();
+        });
+
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !$("historyBackdrop").hidden) {
+                $("historyBackdrop").hidden = true;
+                $("historyBtn").focus();
+                return;
+            }
+            if (event.target.matches("input,textarea,select") || event.target.isContentEditable) return;
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+                event.preventDefault();
+                if (event.shiftKey) redo(); else undo();
+            } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+                event.preventDefault(); redo();
+            } else if (event.code === "Space") {
+                event.preventDefault(); playPause();
+            } else if (event.key.toLowerCase() === "s") {
+                event.preventDefault(); splitSelected();
+            } else if (event.key === "Delete" || event.key === "Backspace") {
+                event.preventDefault(); deleteSelected();
+            }
+        });
+
+        window.addEventListener("beforeunload", event => {
+            if (state.dirty) {
+                event.preventDefault();
+                event.returnValue = "";
+            }
+        });
+    }
+
+    bindEvents();
+    loadProject();
+})();

@@ -44,6 +44,13 @@ public class VideoController {
         return ResponseEntity.ok(videoService.findById(videoId));
     }
 
+    @GetMapping("/{videoId}/source")
+    public ResponseEntity<Resource> source(@PathVariable UUID videoId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("video/mp4"))
+                .body(new FileSystemResource(videoService.artifactPath(videoId, Artifacts.SOURCE)));
+    }
+
     @PostMapping("/{videoId}/advance")
     public ResponseEntity<VideoResponse> advance(@PathVariable UUID videoId) {
         return ResponseEntity.accepted().body(videoService.advance(videoId));
