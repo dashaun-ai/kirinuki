@@ -77,6 +77,23 @@ Open `http://localhost:8080` in your browser. The dashboard lets you:
 * Edit generated captions, hashtags and titles per platform
 * Regenerate individual content fields with LLM
 
+### Clip finishing editor
+
+Open a designed clip and choose **Open editor** to refine it without changing the original generated
+plan. The editor includes:
+
+* A source-aware timeline with trim, split, duplicate, delete and drag reordering
+* Shot layouts, speaker selection, zoom and manual crops
+* Caption text/timing, animation, position and sizing controls
+* Image/video B-roll uploads and source/music volume controls
+* Autosave, undo/redo and restorable version history
+* Background rendering with a separate downloadable export per revision
+
+The draft preview plays source footage and uploaded video B-roll directly in the browser. Click **Render video**
+only when you want the full-quality FFmpeg output. Publishing an approved clip uses its current successful editor
+export; newer edits must be rendered first. Interrupted renders become retryable after restart without deleting
+previous exports.
+
 ### REST API
 
 ```bash

@@ -42,7 +42,7 @@ per-platform captions and metadata — ready to review and publish. The creator'
 - **G5** — Make the pipeline resilient and resumable — a failure or restart never loses completed work.
 
 ### Non-goals (for now)
-- **NG1** — A full non-linear video editor. Kirinuki proposes and renders; it is not a timeline editor.
+- **NG1** — A general-purpose or long-form non-linear editor. Kirinuki provides a focused finishing editor for generated short clips, not a replacement for Premiere or DaVinci Resolve.
 - **NG2** — Real-time / live-stream clipping. Kirinuki works on finished recordings (batch).
 - **NG3** — Long-form editing (chaptering full videos, multi-cam switching, etc.).
 - **NG4** — Guaranteed auto-publishing to every platform on day one — publishing is optional and phased.

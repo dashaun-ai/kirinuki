@@ -171,6 +171,24 @@ Each extractor is independent, publishes its own result, and never communicates 
 
 ---
 
+## FR-EDITOR — Generated clip finishing editor
+
+| ID | Requirement |
+|---|---|
+| FR-EDITOR-1 | The creator MUST be able to open any generated clip in a visual editor with a shot list, source preview, contextual inspector and timeline. |
+| FR-EDITOR-2 | Timeline position and source-footage position MUST be stored independently so trim, split, duplicate, delete and reorder operations preserve the intended picture and audio. |
+| FR-EDITOR-3 | The creator MUST be able to edit caption text and timing independently from the spoken audio, and configure caption visibility, template, case, size, margin and position. |
+| FR-EDITOR-4 | The creator MUST be able to change shot blocks and layouts, select speakers, set zoom and provide a normalized manual crop. |
+| FR-EDITOR-5 | The creator MUST be able to upload image, video and audio assets, use visual assets as B-roll, and mix optional looping music with source audio. |
+| FR-EDITOR-6 | Edits MUST autosave into a versioned project document, reject stale revisions with `409`, support browser undo/redo, and retain restorable server-side revision history. |
+| FR-EDITOR-7 | Draft preview MUST NOT require a full FFmpeg render after every change. Final rendering MUST run in the background and produce a separate export for each rendered revision. |
+| FR-EDITOR-8 | Manual editing MUST NOT modify the original generated edit plan or overwrite earlier exports. |
+| FR-EDITOR-9 | Caption cues MUST be rendered into source, image/video B-roll, kinetic and designed-card segments with shot-aware timing. |
+| FR-EDITOR-10 | Video B-roll MUST play in the draft preview with synchronized source narration; the final export MUST support uploaded B-roll and looping music together. |
+| FR-EDITOR-11 | A restart MUST mark queued/rendering exports as retryable without deleting successful exports or project history. |
+
+---
+
 ## FR-PUB — Publishing (optional, phased)
 
 | ID | Requirement |
@@ -181,6 +199,7 @@ Each extractor is independent, publishes its own result, and never communicates 
 | FR-PUB-4 | Each publisher MUST refresh its OAuth tokens, upload the clip, apply the generated metadata, and store the returned post id/URL. |
 | FR-PUB-5 | Publishing MUST be per-platform independent — a failure on one platform MUST NOT affect the others, and each MUST retry transient failures independently. |
 | FR-PUB-6 | Platforms MUST be added incrementally; the system MUST function fully with zero platforms connected (download-only). |
+| FR-PUB-7 | An approved clip with editor changes MUST publish only the successful export matching its current revision; stale, failed, missing or in-progress exports MUST NOT be silently substituted. |
 
 **Status after:** `PUBLISHED` (optional terminal state).
 

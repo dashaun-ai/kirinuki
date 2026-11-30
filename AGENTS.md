@@ -114,9 +114,9 @@ M4 shipped, so the fork is now M3 vs M5.
   done). This is also the prerequisite for ROI cropping (`FR-RENDER-6`).
 - **M5 — accounts**: auth is the single largest gap between this and anything deployable.
 
-One real M4 gap if you want it closed first: FR-CONTENT-2 asks for platform-*shaped* variants ("X
-tweet + thread suggestion", "YouTube title + description + SEO tags"), but `PlatformVariant` is one
-generic `(platform, title, caption, hashtags, callToAction)` applied to all four platforms.
+Content uses platform-shaped variants for X, YouTube, LinkedIn and TikTok/Shorts/Reels.
+`PlatformVariantDeserializer` also reads the legacy generic `(platform, title, caption, hashtags,
+callToAction)` JSON so existing videos remain editable without regeneration.
 
 Known limitation regardless: the source is a 720p screen-share, so a 9:16 crop gives 405×720 upscaled
 to 1080×1920. Centre-cropping slices code in half (proven), so the renderer uses a blurred fill with
@@ -126,6 +126,15 @@ Publishing is **M6**. `PublishStage` copies approved clips locally, then publish
 and TikTok when `kirinuki.pipeline.social.<platform>.enabled=true` and an access token is configured. Social
 publishing is disabled by default, and provider failures are recorded in the publish manifest without failing
 local publishing.
+
+The finishing editor lives at `/videos/{videoId}/clips/{clipIndex}/editor`. `editor/` owns the versioned
+`ProjectDocument`, atomic autosave revisions, assets and background exports. Shots separate timeline timing
+from `sourceIn`; never collapse those values, because reordering and duplication rely on the distinction.
+The original designed-edit plan is read-only input, and each rendered project revision gets its own MP4.
+`EditorExportService` lets publishing use only a ready export matching the current revision; never silently
+publish an older render after newer edits. `active_render_revision` and `EditorRenderRecovery` make interrupted
+jobs retryable while preserving successful exports. Captions must apply to every segment type, and uploaded
+video B-roll must remain playable in the draft preview.
 
 ## Key decisions (see docs/DECISIONS.md)
 

@@ -310,6 +310,36 @@ Approving the video moves it to `READY_TO_PUBLISH`, which **is** marked resumabl
 declares it — deliberately, so the approved backlog drains automatically once a publish stage exists
 (M6). Until then each approved video costs one no-op write and one log line per restart.
 
+### 9. Finishing editor — versioned clip projects
+
+The review dashboard links each designed clip to `/videos/{videoId}/clips/{clipIndex}/editor`. The
+Thymeleaf shell and vanilla JavaScript workspace provide a shot list, lightweight source preview,
+contextual inspector and timeline with trimming, splitting, duplication, deletion and drag reordering.
+Caption cues and styling, normalized crops, speaker layouts, uploaded B-roll and audio settings are
+editable without rerendering after every interaction.
+
+`EditorProjectService` stores a JSON `ProjectDocument` in `clip_project`. Every autosave atomically
+increments its document revision and writes a restorable `project_revision`; stale saves return `409`.
+Unlike `clip_review`, render-status updates do not advance the document revision, so background status
+changes do not invalidate an open editor. The browser also keeps an in-memory undo/redo stack.
+
+Each `Shot` has independent timeline `in`/`out` and `sourceIn` values. All source-aware layouts and the
+mixer use `sourceIn`, while concatenation uses timeline positions. The mixer slices source audio per
+shot, so reordering and duplication preserve matching sound; optional uploaded music loops beneath the
+voice track. Caption cues use absolute source timestamps and are rebased into each rendered segment.
+
+Rendering runs on a virtual thread behind a single-render semaphore. Revision N writes
+`editor/clip-{n}/render-N.mp4` through a temporary MP4 and atomic rename. Earlier exports remain
+available, and editing while a render runs leaves the completed older export intact while marking the
+current project as a draft. `active_render_revision` identifies incomplete work; `EditorRenderRecovery`
+marks interrupted jobs retryable at startup and removes only their temporary artifacts. The original
+`edit-plans.json` and automatic designed edit are unchanged.
+
+Caption cues are rebased and burned into source, B-roll, kinetic and designed-card segments. Uploaded video
+B-roll plays in the draft preview with source narration. `EditorExportService` selects only a ready export
+matching the current project revision for publishing; stale, failed, missing or in-progress exports fail with
+an actionable message rather than silently publishing an older video.
+
 ---
 
 ## Status model
