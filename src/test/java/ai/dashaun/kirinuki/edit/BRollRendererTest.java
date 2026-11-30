@@ -18,6 +18,9 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.common.ToolNotAvailableException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.render.CaptionCue;
+import ai.dashaun.kirinuki.render.CaptionStyle;
+import ai.dashaun.kirinuki.render.SubtitleWriter;
 
 class BRollRendererTest {
 
@@ -51,19 +54,22 @@ class BRollRendererTest {
     }
 
     @Test
-    void should_render_image_asset_to_expected_output() throws Exception {
+    void should_render_image_asset_with_custom_captions() throws Exception {
         assumeTrue(image != null && Files.exists(image), "ffmpeg not available");
         Shot shot = new Shot(0, 1, ShotBlock.IMAGE, null, null, null, null, "city", null, null, null, null, null,
-                null, null);
+                null, null).withCaptions(List.of(new CaptionCue("cue", 0, 1, "B-roll caption")),
+                        new CaptionStyle(true, "static", false, 48, 40, 3, "bottom"));
         Path output = directory.resolve("broll.mp4");
 
-        Path result = new BRollRenderer(processRunner).render(shot, image, 1.0, output, properties);
+        Path result = new BRollRenderer(processRunner, new SubtitleWriter(properties))
+                .render(shot, image, List.of(), 0.0, 1.0, output, properties);
 
         assertThat(result).isEqualTo(output);
         assertThat(output).exists();
         assertThat(Files.size(output)).isGreaterThan(0);
         assertThat(videoDimensions(output)).isEqualTo("270,480");
         assertThat(duration(output)).isBetween(0.8, 1.3);
+        assertThat(Files.readString(output.resolveSibling(output.getFileName() + ".ass"))).contains("B-roll caption");
     }
 
     @Test
@@ -82,7 +88,8 @@ class BRollRendererTest {
                 null, null);
         Path output = directory.resolve("broll-video.mp4");
 
-        new BRollRenderer(processRunner).render(shot, asset, 1.0, output, properties);
+        new BRollRenderer(processRunner, new SubtitleWriter(properties))
+                .render(shot, asset, List.of(), 0.0, 1.0, output, properties);
 
         assertThat(output).exists();
         assertThat(videoDimensions(output)).isEqualTo("270,480");

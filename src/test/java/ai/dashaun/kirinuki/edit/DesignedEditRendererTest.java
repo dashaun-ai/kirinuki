@@ -57,7 +57,7 @@ class DesignedEditRendererTest {
         renderer = new DesignedEditRenderer(properties, processRunner, new TranscriptReader(objectMapper),
                 subtitleWriter, List.of(sourceLayout), kineticRenderer, objectMapper,
                 new EditMixer(processRunner, properties), new BRollLibrary(properties),
-                new BRollRenderer(processRunner));
+                new BRollRenderer(processRunner, subtitleWriter));
         source = directory.resolve("source.mp4");
         transcript = directory.resolve("transcript.json");
         createSourceVideo();

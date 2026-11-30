@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.content.ClipContent;
 import ai.dashaun.kirinuki.content.TikTokVariant;
 import ai.dashaun.kirinuki.content.XVariant;
+import ai.dashaun.kirinuki.editor.EditorExportService;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
 import ai.dashaun.kirinuki.publish.PublishableClip;
@@ -61,6 +63,9 @@ class PublishStageTest {
     @Mock
     private SocialPublisher socialPublisher;
 
+    @Mock
+    private EditorExportService editorExportService;
+
     private final ObjectMapper objectMapper = new JsonMapper();
 
     private PublishStage stage;
@@ -70,7 +75,8 @@ class PublishStageTest {
 
     @BeforeEach
     void setUp() {
-        stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, List.of(), objectMapper);
+        stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, List.of(), objectMapper,
+                editorExportService);
     }
 
     @SuppressWarnings("unchecked")
@@ -102,6 +108,21 @@ class PublishStageTest {
         assertThat(published.getFirst().clipIndex()).isEqualTo(1);
         assertThat(published.getFirst().summary()).isEqualTo("first summary");
         assertThat(published.getFirst().target()).isEqualTo(publishDir.resolve("clip-1.mp4"));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void publishes_the_current_editor_export_instead_of_the_original_clip() throws Exception {
+        Path manifest = prepareSocialPublishing();
+        Path editorExport = tempDir.resolve("editor-render-3.mp4");
+        Files.writeString(editorExport, "edited video");
+        when(editorExportService.currentForPublish(VIDEO_ID, 1)).thenReturn(Optional.of(editorExport));
+
+        stage.run(video());
+
+        ArgumentCaptor<List<PublishableClip>> captor = ArgumentCaptor.forClass(List.class);
+        verify(publisher).publish(any(), captor.capture(), eq(manifest));
+        assertThat(captor.getValue().getFirst().source()).isEqualTo(editorExport);
     }
 
     @Test
@@ -161,7 +182,7 @@ class PublishStageTest {
         Files.writeString(source, "video");
         Path manifest = tempDir.resolve("published.part.json");
         stage = new PublishStage(storageService, clipReviewRepository, properties, publisher, List.of(socialPublisher),
-                objectMapper);
+                objectMapper, editorExportService);
         when(properties.publish()).thenReturn(new KirinukiPipelineProperties.Publish(tempDir.toString(), true));
         when(storageService.temporaryFor(VIDEO_ID_STRING, Artifacts.PUBLISHED)).thenReturn(manifest);
         when(storageService.resolve(VIDEO_ID_STRING, Artifacts.CLIPS)).thenReturn(writeClips());

@@ -11,6 +11,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import ai.dashaun.kirinuki.edit.DesignedEditRepository;
+import ai.dashaun.kirinuki.editor.ClipProjectRepository;
+import ai.dashaun.kirinuki.editor.ProjectRevisionRepository;
 import ai.dashaun.kirinuki.review.ClipReviewRepository;
 import ai.dashaun.kirinuki.video.VideoRepository;
 
@@ -38,8 +40,16 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected DesignedEditRepository designedEditRepository;
 
+    @Autowired
+    protected ClipProjectRepository clipProjectRepository;
+
+    @Autowired
+    protected ProjectRevisionRepository projectRevisionRepository;
+
     @BeforeEach
     void clearDatabase() {
+        projectRevisionRepository.deleteAll();
+        clipProjectRepository.deleteAll();
         clipReviewRepository.deleteAll();
         designedEditRepository.deleteAll();
         videoRepository.deleteAll();
