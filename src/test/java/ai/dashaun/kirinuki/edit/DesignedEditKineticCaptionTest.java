@@ -58,9 +58,11 @@ class DesignedEditKineticCaptionTest {
                         .bindOrCreate("kirinuki.pipeline", KirinukiPipelineProperties.class);
         JsonMapper objectMapper = new JsonMapper();
         kineticRenderer = mock(KineticRenderer.class);
+        SubtitleWriter subtitleWriter = new SubtitleWriter(properties);
         renderer = new DesignedEditRenderer(properties, processRunner, new TranscriptReader(objectMapper),
-                new SubtitleWriter(properties), List.of(), kineticRenderer, objectMapper,
-                new EditMixer(processRunner, properties), mock(BRollLibrary.class), mock(BRollRenderer.class));
+                subtitleWriter, List.of(), kineticRenderer, objectMapper,
+                new EditMixer(processRunner, properties), mock(BRollLibrary.class), mock(BRollRenderer.class),
+                new FrameComposer(subtitleWriter));
         source = directory.resolve("source.mp4");
         transcript = directory.resolve("transcript.json");
         Files.writeString(transcript, """

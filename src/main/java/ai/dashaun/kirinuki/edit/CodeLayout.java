@@ -1,33 +1,31 @@
 package ai.dashaun.kirinuki.edit;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import ai.dashaun.kirinuki.candidate.Word;
-import ai.dashaun.kirinuki.common.KirinukiException;
-import ai.dashaun.kirinuki.vision.Scene;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
-import ai.dashaun.kirinuki.media.FfmpegClient;
 import ai.dashaun.kirinuki.render.SubtitleWriter;
+import ai.dashaun.kirinuki.vision.Scene;
 
 @Component
 class CodeLayout implements LayoutRenderer {
 
-    private static final Logger log = LoggerFactory.getLogger(CodeLayout.class);
-
     private final KirinukiPipelineProperties properties;
     private final ProcessRunner processRunner;
     private final SubtitleWriter subtitleWriter;
+    private final FrameComposer frameComposer;
 
-    CodeLayout(KirinukiPipelineProperties properties, ProcessRunner processRunner, SubtitleWriter subtitleWriter) {
+    CodeLayout(KirinukiPipelineProperties properties, ProcessRunner processRunner, SubtitleWriter subtitleWriter,
+            FrameComposer frameComposer) {
         this.properties = properties;
         this.processRunner = processRunner;
         this.subtitleWriter = subtitleWriter;
+        this.frameComposer = frameComposer;
     }
 
     @Override
@@ -38,39 +36,31 @@ class CodeLayout implements LayoutRenderer {
     @Override
     public void render(Path source, List<Word> words, double clipStart, double clipDuration, Shot shot, Scene scene,
             Path output) {
-        if (shot.focus() == null) {
-            log.warn("CODE shot has no focus region — falling back to source layout");
-            throw new KirinukiException("CODE shot missing focus region");
-        }
         double duration = Math.max(0.1, shot.duration());
         double shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
         double shotEnd = shotStart + duration;
-
         KirinukiPipelineProperties.Render render = properties.render();
-        int width = render.width();
-        int height = render.height();
 
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
         subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
-
-        Region focus = shot.focus();
-        String crop = "crop=iw*%f:ih*%f:iw*%f:ih*%f".formatted(focus.w(), focus.h(), focus.x(), focus.y());
-        String scaleBlur = "scale=%d:%d:force_original_aspect_ratio=decrease,setsar=1".formatted(width * 2, height * 2);
-        String pad = "pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2);
-        String scaleFinal = "scale=%d:%d".formatted(width, height);
-        String subtitlesFilter = "subtitles=%s".formatted(FfmpegClient.escapeFilterPath(subtitles));
-        String filter = "[0:v]%s,%s,%s,%s,%s,format=yuv420p".formatted(crop, scaleBlur, pad, scaleFinal,
-                subtitlesFilter);
+        FrameComposer.Composition composition = frameComposer.compose(shot, scene, subtitles, render.width(),
+                render.height(), shotStart);
 
         String binary = properties.media().binary();
-        processRunner.run(binary, List.of(binary,
+        List<String> command = new ArrayList<>(List.of(binary,
                 "-y",
                 "-hide_banner",
                 "-nostats",
                 "-ss", String.valueOf(shotStart),
+                "-i", source.toString()));
+        if (composition.backgroundInput()) {
+            command.addAll(List.of("-loop", "1", "-framerate", "30", "-i", shot.framing().backgroundAsset()));
+        }
+        command.addAll(List.of(
                 "-t", String.valueOf(duration),
-                "-i", source.toString(),
-                "-vf", filter,
+                "-filter_complex", composition.filter(),
+                "-map", "[vout]",
+                "-map", "0:a:0?",
                 "-c:v", "libx264",
                 "-preset", "veryfast",
                 "-crf", String.valueOf(render.crf()),
@@ -80,6 +70,7 @@ class CodeLayout implements LayoutRenderer {
                 "-ar", "48000",
                 "-r", "30",
                 "-pix_fmt", "yuv420p",
-                output.toString()), properties.media().timeout());
+                output.toString()));
+        processRunner.run(binary, command, properties.media().timeout());
     }
 }

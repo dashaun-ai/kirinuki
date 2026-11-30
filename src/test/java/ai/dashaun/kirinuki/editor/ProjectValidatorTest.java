@@ -14,6 +14,7 @@ import ai.dashaun.kirinuki.edit.ShotBlock;
 import ai.dashaun.kirinuki.edit.ShotType;
 import ai.dashaun.kirinuki.render.CaptionCue;
 import ai.dashaun.kirinuki.render.CaptionStyle;
+import ai.dashaun.kirinuki.render.FramingStyle;
 import ai.dashaun.kirinuki.scoring.CandidateScore;
 import ai.dashaun.kirinuki.scoring.ScoredCandidate;
 
@@ -58,6 +59,27 @@ class ProjectValidatorTest {
         assertThatThrownBy(() -> validator.validate(document, scored))
                 .isInstanceOf(InvalidProjectException.class)
                 .hasMessageContaining("Crop");
+    }
+
+    @Test
+    void should_accept_custom_project_and_shot_framing() {
+        FramingStyle project = new FramingStyle("brand", "image", "#101210", "#253321", "asset:background.png",
+                .9, .4, 18);
+        FramingStyle override = new FramingStyle("blur-fill", "solid", "#101210", "#253321", null, 1.0, .5, 24);
+        ProjectDocument document = document(List.of(shot("first", 0, 10, 0).withFraming(override)))
+                .withFraming(project);
+
+        assertThatCode(() -> validator.validate(document, scored)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void should_reject_an_image_background_without_an_asset() {
+        ProjectDocument document = document(List.of(shot("first", 0, 10, 0)))
+                .withFraming(new FramingStyle("brand", "image", "#101210", "#253321", null, 1.0, .5, 18));
+
+        assertThatThrownBy(() -> validator.validate(document, scored))
+                .isInstanceOf(InvalidProjectException.class)
+                .hasMessageContaining("Framing");
     }
 
     private ProjectDocument document(List<Shot> shots) {

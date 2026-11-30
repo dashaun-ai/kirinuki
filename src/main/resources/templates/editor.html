@@ -65,11 +65,11 @@
             </div>
             <div class="preview-stage-wrap">
                 <div class="preview-stage" id="previewStage">
+                    <video id="backdropPlayer" class="frame-backdrop" playsinline preload="metadata" muted hidden></video>
                     <video id="sourcePlayer" playsinline preload="metadata"></video>
                     <img id="brollPreview" alt="B-roll preview" hidden/>
                     <video id="brollVideoPreview" playsinline preload="metadata" muted loop hidden></video>
                     <div class="designed-preview" id="designedPreview" hidden>
-                        <span class="designed-handle">&lt;/&gt; your_javaguy</span>
                         <div class="designed-copy">
                             <strong id="designedHeadline"></strong>
                             <span id="designedSubline"></span>
@@ -103,9 +103,9 @@
                 <section id="assetsTab" class="inspector-tab" hidden>
                     <div class="inspector-section-head"><div><span class="editor-eyebrow">Library</span><h3>Project assets</h3></div></div>
                     <label class="asset-upload" for="assetInput">
-                        <span>↑</span><strong>Upload media</strong><small>Images, video or audio · up to 500 MB</small>
+                        <span>↑</span><strong>Upload media or fonts</strong><small>Images, video, audio, TTF or OTF · media up to 500 MB</small>
                     </label>
-                    <input id="assetInput" type="file" accept="image/*,video/*,audio/*" hidden/>
+                    <input id="assetInput" type="file" accept="image/*,video/*,audio/*,.ttf,.otf" hidden/>
                     <div class="asset-upload-status" id="assetUploadStatus"></div>
                     <div class="asset-grid" id="assetGrid"></div>
                 </section>

@@ -19,6 +19,9 @@ import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.common.ToolNotAvailableException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties.Edit.Renderer;
+import ai.dashaun.kirinuki.render.CaptionAppearance;
+import ai.dashaun.kirinuki.render.CaptionStyle;
+import ai.dashaun.kirinuki.render.FramingStyle;
 import ai.dashaun.kirinuki.render.SubtitleWriter;
 import ai.dashaun.kirinuki.scoring.CandidateScore;
 import ai.dashaun.kirinuki.scoring.ScoredCandidate;
@@ -52,12 +55,13 @@ class DesignedEditRendererTest {
         JsonMapper objectMapper = new JsonMapper();
         SubtitleWriter subtitleWriter = new SubtitleWriter(properties);
         ProcessRunner processRunner = new ProcessRunner();
-        SourceLayout sourceLayout = new SourceLayout(properties, processRunner, subtitleWriter);
+        FrameComposer frameComposer = new FrameComposer(subtitleWriter);
+        SourceLayout sourceLayout = new SourceLayout(properties, processRunner, subtitleWriter, frameComposer);
         KineticRenderer kineticRenderer = new KineticRenderer(processRunner, properties);
         renderer = new DesignedEditRenderer(properties, processRunner, new TranscriptReader(objectMapper),
                 subtitleWriter, List.of(sourceLayout), kineticRenderer, objectMapper,
                 new EditMixer(processRunner, properties), new BRollLibrary(properties),
-                new BRollRenderer(processRunner, subtitleWriter));
+                new BRollRenderer(processRunner, subtitleWriter), frameComposer);
         source = directory.resolve("source.mp4");
         transcript = directory.resolve("transcript.json");
         createSourceVideo();
@@ -102,13 +106,13 @@ class DesignedEditRendererTest {
         assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
         ScoredCandidate scored = new ScoredCandidate(new Candidate(1, 0.0, 5.0, 0, 0, "hello world"),
                 new CandidateScore(8, 8, 8, 8, List.of(), "reason"), 80);
-        EditPlan plan = new EditPlan(1, "spring", List.of(
-                new Shot(0, 2, ShotBlock.SOURCE, null, null, null, null, null, 1.04, null, null, null, null, null,
-                        null),
-                new Shot(2, 4, ShotBlock.SLAM, "SLAM", null, null, null, null, null, null, null, null, null, null,
-                        null),
-                new Shot(4, 5, ShotBlock.OUTRO, "Thanks", null, null, null, null, null, null, null, null, null, null,
-                        null)), List.of());
+        EditPlan plan = new EditPlan(1, "#6DB33F", List.of(
+                new Shot(0, 2, ShotBlock.SOURCE, null, null, null, null, null, 1.04, null, ShotType.SPEAKER, null, null,
+                        null, null),
+                new Shot(2, 4, ShotBlock.SLAM, "SLAM", null, null, null, null, null, null, ShotType.SPEAKER, null, null,
+                        null, null),
+                new Shot(4, 5, ShotBlock.OUTRO, "Thanks", null, null, null, null, null, null, ShotType.SPEAKER, null,
+                        null, null, null)), List.of());
         Path output = directory.resolve("designed").resolve("designed.mp4");
 
         renderer.render(source, transcript, scored, plan, "Test Title", output);
@@ -140,5 +144,59 @@ class DesignedEditRendererTest {
 
         assertThat(output).exists();
         assertThat(Files.size(output)).isGreaterThan(0);
+    }
+
+    @Test
+    void should_render_captions_with_a_custom_font_file() throws IOException {
+        Path font = Path.of("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+        assumeTrue(source != null && Files.exists(source) && Files.isRegularFile(font),
+                "ffmpeg or test font not available");
+        CaptionAppearance appearance = new CaptionAppearance("DejaVu Sans", font.toString(), 700, "#FFFFFF",
+                "#6DB33F", "#000000", 4.0, 2.0, "#000000", 0.0);
+        CaptionStyle captions = new CaptionStyle(true, "pop", false, 78, 200, 3, "bottom", appearance);
+        Shot shot = new Shot(0, 1, ShotBlock.SOURCE, null, null, null, null, null, 1.0, null, ShotType.SPEAKER,
+                null, null, null, null).withCaptions(null, captions)
+                .withFraming(new FramingStyle("blur-fill", "solid", "#101210", "#253321", null, 1.0, .5, 18));
+        ScoredCandidate scored = new ScoredCandidate(new Candidate(1, 0.0, 1.0, 0, 0, "hello world"),
+                new CandidateScore(8, 8, 8, 8, List.of(), "reason"), 80);
+        Path output = directory.resolve("designed").resolve("custom-font.mp4");
+
+        renderer.render(source, transcript, scored, new EditPlan(1, "spring", List.of(shot), List.of()), "Test Title",
+                output);
+
+        assertThat(output).exists();
+        assertThat(Files.size(output)).isGreaterThan(0);
+    }
+
+    @Test
+    void should_render_every_landscape_framing_mode() throws IOException {
+        assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
+        Path background = directory.resolve("background.png");
+        new ProcessRunner().run("ffmpeg", List.of("ffmpeg", "-y", "-f", "lavfi", "-i",
+                "color=c=0x6DB33F:size=640x360", "-frames:v", "1", background.toString()), Duration.ofMinutes(1));
+        List<FramingStyle> styles = List.of(
+                new FramingStyle("auto", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("smart-crop", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("blur-fill", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("brand", "gradient", "#101210", "#253321", null, .9, .45, 18),
+                new FramingStyle("split", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("fit", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("manual", "solid", "#101210", "#253321", null, 1.0, .5, 18),
+                new FramingStyle("brand", "image", "#101210", "#253321", background.toString(), 1.0, .5, 18));
+        ScoredCandidate scored = new ScoredCandidate(new Candidate(1, 0.0, 1.0, 0, 0, "hello world"),
+                new CandidateScore(8, 8, 8, 8, List.of(), "reason"), 80);
+
+        for (int index = 0; index < styles.size(); index++) {
+            Shot shot = new Shot(0, 1, ShotBlock.SOURCE, null, null, null, null, null, 1.0, null, ShotType.SPEAKER,
+                    null, null, null, null).withFraming(styles.get(index));
+            if (styles.get(index).mode().equals("manual")) {
+                shot = shot.withFocus(new Region(.1, .1, .8, .8));
+            }
+            Path output = directory.resolve("designed").resolve("framing-" + index + ".mp4");
+            renderer.render(source, transcript, scored, new EditPlan(1, "spring", List.of(shot), List.of()),
+                    "Test Title", output);
+            assertThat(output).exists();
+            assertThat(Files.size(output)).isGreaterThan(0);
+        }
     }
 }

@@ -129,15 +129,16 @@
 .preview-mode-dot { width: 6px; height: 6px; background: #8baa6d; border-radius: 50%; }
 .preview-stage-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: hidden; }
 .preview-stage { height: 100%; max-height: 510px; aspect-ratio: 9 / 16; max-width: 100%; position: relative; overflow: hidden; background: #080807; border-radius: 5px; box-shadow: 0 10px 38px rgba(0,0,0,.38); }
-.preview-stage video, .preview-stage > img { width: 100%; height: 100%; object-fit: contain; display: block; background: #080807; }
+.preview-stage video, .preview-stage > img { width: 100%; height: 100%; object-fit: contain; display: block; position: absolute; inset: 0; background: transparent; }
 .preview-stage video[hidden], .preview-stage > img[hidden] { display: none; }
-#brollVideoPreview { position: absolute; inset: 0; }
-.designed-preview { position: absolute; inset: 0; background: radial-gradient(circle at 50% 30%, #25232c, #09090d 70%); color: white; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+#backdropPlayer { object-fit: cover; transform: scale(1.12); z-index: 0; }
+#sourcePlayer { z-index: 1; }
+#brollPreview, #brollVideoPreview { z-index: 2; }
+.designed-preview { position: absolute; inset: 0; z-index: 3; background: radial-gradient(circle at 50% 30%, #25232c, #09090d 70%); color: white; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }
 .designed-preview[hidden] { display: none; }
-.designed-handle { position: absolute; top: 17px; left: 17px; color: #aaa; font: 8px var(--mono); }
 .designed-copy { display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .designed-copy strong { font-size: 25px; line-height: 1.08; }
-.designed-copy span { color: #ef719c; font-size: 13px; }
+.designed-copy span { color: #6DB33F; font-size: 13px; }
 .designed-copy pre { white-space: pre-wrap; font: 11px/1.6 var(--mono); margin: 0; }
 .designed-block { position: absolute; bottom: 16px; color: #777; font: 7px var(--mono); letter-spacing: .1em; }
 .caption-preview { position: absolute; left: 8%; right: 8%; bottom: 9%; color: white; font-weight: 700; text-align: center; line-height: 1.14; text-shadow: 0 2px 2px #000, 2px 0 2px #000, -2px 0 2px #000; z-index: 5; pointer-events: none; }
@@ -168,6 +169,7 @@
 .editor-field { margin-bottom: 11px; }
 .editor-field label, .editor-field > span { display: block; color: var(--sub); font-size: 10px; margin-bottom: 5px; }
 .editor-field input, .editor-field textarea, .editor-field select { padding: 7px 9px; font-size: 11px; border-radius: 6px; }
+.editor-field input[type="color"] { width: 100%; height: 32px; padding: 3px; cursor: pointer; background: var(--surface); }
 .editor-field textarea { min-height: 66px; }
 .editor-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .editor-field-row.three { grid-template-columns: repeat(3, 1fr); }
@@ -186,6 +188,9 @@
 .caption-item-head button { margin-left: auto; border: 0; background: transparent; color: var(--sub); }
 .caption-item textarea { min-height: 45px; padding: 6px; font-size: 10px; }
 .small-action { background: var(--surface); color: var(--accent); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 10px; }
+.font-upload { display: inline-block; cursor: pointer; }
+.caption-spacing-row { margin-top: 14px; }
+.framing-controls { padding-bottom: 10px; }
 .asset-upload { border: 1px dashed var(--line); border-radius: 8px; padding: 16px; display: flex; align-items: center; flex-direction: column; cursor: pointer; color: var(--sub); }
 .asset-upload:hover { border-color: var(--accent); color: var(--accent); }
 .asset-upload > span { font-size: 20px; }

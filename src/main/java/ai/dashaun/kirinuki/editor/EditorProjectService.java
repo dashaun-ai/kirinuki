@@ -20,6 +20,9 @@ import ai.dashaun.kirinuki.edit.DesignedEditRenderer;
 import ai.dashaun.kirinuki.edit.Shot;
 import ai.dashaun.kirinuki.edit.ShotBlock;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
+import ai.dashaun.kirinuki.render.CaptionAppearance;
+import ai.dashaun.kirinuki.render.CaptionStyle;
+import ai.dashaun.kirinuki.render.FramingStyle;
 import ai.dashaun.kirinuki.scoring.ScoredCandidate;
 import ai.dashaun.kirinuki.storage.StorageService;
 import ai.dashaun.kirinuki.video.Video;
@@ -227,6 +230,14 @@ public class EditorProjectService {
             } else if (shot.imageQuery() != null && shot.imageQuery().startsWith("/")) {
                 throw new InvalidProjectException("B-roll must use an uploaded editor asset");
             }
+            if (shot.framing() != null) {
+                resolveFraming(videoId, shot.framing());
+            }
+        }
+        resolveFraming(videoId, document.framing());
+        String font = document.captionStyle().appearance().fontAsset();
+        if (font != null) {
+            assetService.resolveReference(videoId, font, "font");
         }
         if (document.audio().musicPath() != null && !document.audio().musicPath().isBlank()) {
             assetService.resolveReference(videoId, document.audio().musicPath());
@@ -235,23 +246,46 @@ public class EditorProjectService {
 
     private ProjectDocument resolveAssets(UUID videoId, ProjectDocument document) {
         List<Shot> shots = document.shots().stream().map(shot -> {
+            Shot resolved = shot;
             if (shot.block() == ShotBlock.IMAGE && shot.imageQuery() != null
                     && shot.imageQuery().startsWith("asset:")) {
                 String path = assetService.resolveReference(videoId, shot.imageQuery()).toString();
-                return new Shot(shot.id(), shot.in(), shot.out(), shot.block(), shot.headline(), shot.subline(),
+                resolved = new Shot(shot.id(), shot.in(), shot.out(), shot.block(), shot.headline(), shot.subline(),
                         shot.lines(), shot.logos(), path, shot.zoom(), shot.transition(), shot.type(), shot.speaker(),
                         shot.speakers(), shot.kinetic(), shot.focus(), shot.sourceIn(), shot.captions(),
-                        shot.captionStyle());
+                        shot.captionStyle(), shot.framing());
             }
-            return shot;
+            if (shot.framing() != null) {
+                resolved = resolved.withFraming(resolveFraming(videoId, shot.framing()));
+            }
+            return resolved;
         }).toList();
         AudioMix audio = document.audio();
         if (audio.musicPath() != null && !audio.musicPath().isBlank()) {
             audio = new AudioMix(audio.sourceVolume(), audio.musicVolume(),
                     assetService.resolveReference(videoId, audio.musicPath()).toString());
         }
+        CaptionStyle captions = document.captionStyle();
+        CaptionAppearance appearance = captions.appearance();
+        if (appearance.fontAsset() != null) {
+            String path = assetService.resolveReference(videoId, appearance.fontAsset(), "font").toString();
+            captions = captions.withAppearance(new CaptionAppearance(appearance.fontFamily(), path,
+                    appearance.fontWeight(), appearance.textColor(), appearance.highlightColor(),
+                    appearance.outlineColor(), appearance.outlineWidth(), appearance.shadowDepth(),
+                    appearance.backgroundColor(), appearance.backgroundOpacity()));
+        }
         return new ProjectDocument(document.sourceStart(), document.sourceDuration(), document.duration(),
-                document.theme(), shots, document.captions(), document.captionStyle(), audio);
+                document.theme(), shots, document.captions(), captions, audio,
+                resolveFraming(videoId, document.framing()));
+    }
+
+    private FramingStyle resolveFraming(UUID videoId, FramingStyle style) {
+        if (style.backgroundAsset() == null) {
+            return style;
+        }
+        String path = assetService.resolveReference(videoId, style.backgroundAsset(), "image").toString();
+        return new FramingStyle(style.mode(), style.background(), style.backgroundColor(), style.backgroundEndColor(),
+                path, style.foregroundScale(), style.verticalPosition(), style.blurStrength());
     }
 
     private ProjectResponse response(ClipProject project) {

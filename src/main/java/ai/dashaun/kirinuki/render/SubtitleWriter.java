@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import ai.dashaun.kirinuki.candidate.Word;
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.media.FfmpegClient;
 
 @Component
 public class SubtitleWriter {
@@ -144,6 +145,17 @@ public class SubtitleWriter {
                 .replace("\n", " ");
     }
 
+    public String filter(Path subtitles, CaptionStyle style) {
+        StringBuilder filter = new StringBuilder("subtitles=" + FfmpegClient.escapeFilterPath(subtitles));
+        if (style != null && style.appearance().fontAsset() != null) {
+            Path font = Path.of(style.appearance().fontAsset());
+            if (Files.isRegularFile(font) && font.getParent() != null) {
+                filter.append(":fontsdir=").append(FfmpegClient.escapeFilterPath(font.getParent()));
+            }
+        }
+        return filter.toString();
+    }
+
     private CaptionStyle configuredStyle() {
         KirinukiPipelineProperties.Render render = properties.render();
         return new CaptionStyle(true, render.captionTemplate(), render.subtitleUppercase(), render.subtitleSize(),
@@ -152,11 +164,16 @@ public class SubtitleWriter {
 
     private String header(CaptionStyle style) {
         KirinukiPipelineProperties.Render render = properties.render();
+        CaptionAppearance appearance = style.appearance();
         int alignment = switch (style.position()) {
             case "top" -> 8;
             case "middle" -> 5;
             default -> 2;
         };
+        String font = appearance.fontFamily() == null ? render.subtitleFont() : appearance.fontFamily();
+        int bold = appearance.fontWeight() >= 600 ? -1 : 0;
+        int borderStyle = appearance.backgroundOpacity() > 0 ? 3 : 1;
+        double backgroundOpacity = appearance.backgroundOpacity() > 0 ? appearance.backgroundOpacity() : 0.5;
         return """
                 [Script Info]
                 ScriptType: v4.00+
@@ -164,13 +181,23 @@ public class SubtitleWriter {
                 PlayResY: %d
 
                 [V4+ Styles]
-                Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-                Style: Default,%s,%d,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,4,2,%d,60,60,%d,1
+                Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Outline, Shadow, BorderStyle, Alignment, MarginL, MarginR, MarginV, Encoding
+                Style: Default,%s,%d,%s,%s,%s,%s,%d,%s,%s,%d,%d,60,60,%d,1
 
                 [Events]
                 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-                """.formatted(render.width(), render.height(), render.subtitleFont(), style.fontSize(), alignment,
-                style.marginBottom());
+                """.formatted(render.width(), render.height(), font, style.fontSize(),
+                assColor(appearance.textColor(), 1), assColor(appearance.highlightColor(), 1),
+                assColor(appearance.outlineColor(), 1), assColor(appearance.backgroundColor(), backgroundOpacity), bold,
+                appearance.outlineWidth(), appearance.shadowDepth(), borderStyle, alignment, style.marginBottom());
+    }
+
+    private String assColor(String color, double opacity) {
+        int red = Integer.parseInt(color.substring(1, 3), 16);
+        int green = Integer.parseInt(color.substring(3, 5), 16);
+        int blue = Integer.parseInt(color.substring(5, 7), 16);
+        int alpha = (int) Math.round((1 - opacity) * 255);
+        return "&H%02X%02X%02X%02X".formatted(alpha, blue, green, red);
     }
 
     private String timestamp(double seconds) {

@@ -45,8 +45,9 @@ class DialogueLayout implements LayoutRenderer {
         double shotEnd = clipStart + Math.min(shot.out(), clipDuration);
         double duration = Math.max(0.1, shotEnd - shotStart);
 
-        Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
-        subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
+        Path subtitlesPath = output.resolveSibling(output.getFileName() + ".ass");
+        subtitleWriter.write(words, shotStart, shotEnd, subtitlesPath, shot.captions(), shot.captionStyle());
+        String subtitles = subtitleWriter.filter(subtitlesPath, shot.captionStyle());
         shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
         shotEnd = shotStart + duration;
 
@@ -103,7 +104,7 @@ class DialogueLayout implements LayoutRenderer {
     }
 
     private String twoUpFilter(Scene scene, List<String> speakers, List<String> active, int width, int height,
-            double zoom, double shotStart, double shotEnd, Path subtitles) {
+            double zoom, double shotStart, double shotEnd, String subtitles) {
         List<String> present = presentSpeakers(scene, speakers, shotStart, shotEnd);
         if (present.size() < 2) {
             return fullFrameFilter(width, height, zoom, subtitles, null);
@@ -123,7 +124,7 @@ class DialogueLayout implements LayoutRenderer {
         filter.append(panelFilter("base2", "right", rightSpeaker, scene, panelW, panelH, zoom, shotStart, shotEnd,
                 PanelRole.RIGHT));
         filter.append("[left][right]hstack=inputs=2[stacked];");
-        filter.append("[stacked]subtitles=%s,format=yuv420p".formatted(FfmpegClient.escapeFilterPath(subtitles)));
+        filter.append("[stacked]%s,format=yuv420p".formatted(subtitles));
         return filter.toString();
     }
 
@@ -137,7 +138,7 @@ class DialogueLayout implements LayoutRenderer {
     }
 
     private String threeUpFilter(Scene scene, List<String> speakers, List<String> active, int width, int height,
-            double zoom, double shotStart, double shotEnd, Shot shot, Path subtitles) {
+            double zoom, double shotStart, double shotEnd, Shot shot, String subtitles) {
         List<String> present = presentSpeakers(scene, speakers, shotStart, shotEnd);
         if (present.size() < 2) {
             return fullFrameFilter(width, height, zoom, subtitles, shot);
@@ -184,7 +185,7 @@ class DialogueLayout implements LayoutRenderer {
                 filter.append("[tmp%d];".formatted(index + 1));
             }
         }
-        filter.append(",subtitles=%s,format=yuv420p".formatted(FfmpegClient.escapeFilterPath(subtitles)));
+        filter.append(",%s,format=yuv420p".formatted(subtitles));
         return filter.toString();
     }
 
@@ -270,7 +271,7 @@ class DialogueLayout implements LayoutRenderer {
         };
     }
 
-    private String fullFrameFilter(int width, int height, double zoom, Path subtitles, Shot shot) {
+    private String fullFrameFilter(int width, int height, double zoom, String subtitles, Shot shot) {
         StringBuilder filter = new StringBuilder();
         filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1"
                 .formatted(width * 2, height * 2));
@@ -280,7 +281,7 @@ class DialogueLayout implements LayoutRenderer {
         }
         filter.append(",pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2));
         filter.append(",scale=%d:%d".formatted(width, height));
-        filter.append(",subtitles=%s".formatted(FfmpegClient.escapeFilterPath(subtitles)));
+        filter.append(",%s".formatted(subtitles));
         if (shot != null && shot.headline() != null && !shot.headline().isBlank()) {
             String boldFont = fontfile(properties.edit().boldFontPath());
             if (boldFont != null) {

@@ -8,7 +8,9 @@ import org.springframework.stereotype.Component;
 
 import ai.dashaun.kirinuki.edit.Shot;
 import ai.dashaun.kirinuki.render.CaptionCue;
+import ai.dashaun.kirinuki.render.CaptionAppearance;
 import ai.dashaun.kirinuki.render.CaptionStyle;
+import ai.dashaun.kirinuki.render.FramingStyle;
 import ai.dashaun.kirinuki.scoring.ScoredCandidate;
 
 @Component
@@ -16,6 +18,9 @@ public class ProjectValidator {
 
     private static final Set<String> TEMPLATES = Set.of("static", "fade", "pop", "slide", "karaoke");
     private static final Set<String> POSITIONS = Set.of("top", "middle", "bottom");
+    private static final Set<String> FRAMING_MODES = Set.of("auto", "smart-crop", "blur-fill", "brand", "split",
+            "fit", "manual");
+    private static final Set<String> BACKGROUNDS = Set.of("solid", "gradient", "image");
 
     public void validate(ProjectDocument document, ScoredCandidate scored) {
         if (document == null) {
@@ -33,6 +38,7 @@ public class ProjectValidator {
         }
         validateCaptions(document.captions(), expectedStart, expectedDuration);
         validateStyle(document.captionStyle());
+        validateFraming(document.framing());
         validateAudio(document.audio());
     }
 
@@ -73,6 +79,9 @@ public class ProjectValidator {
                     || shot.focus().y() + shot.focus().h() > 1.001)) {
                 throw new InvalidProjectException("Crop regions must fit inside the source frame");
             }
+            if (shot.framing() != null) {
+                validateFraming(shot.framing());
+            }
             cursor = shot.out();
         }
     }
@@ -99,6 +108,33 @@ public class ProjectValidator {
                 || style.marginBottom() > 800 || style.wordsPerCaption() < 1 || style.wordsPerCaption() > 12) {
             throw new InvalidProjectException("Caption style settings are outside the supported range");
         }
+        CaptionAppearance appearance = style.appearance();
+        if (appearance.fontWeight() < 100 || appearance.fontWeight() > 900
+                || !finite(appearance.outlineWidth()) || appearance.outlineWidth() < 0
+                || appearance.outlineWidth() > 20 || !finite(appearance.shadowDepth()) || appearance.shadowDepth() < 0
+                || appearance.shadowDepth() > 20 || !finite(appearance.backgroundOpacity())
+                || appearance.backgroundOpacity() < 0 || appearance.backgroundOpacity() > 1
+                || !validColor(appearance.textColor()) || !validColor(appearance.highlightColor())
+                || !validColor(appearance.outlineColor()) || !validColor(appearance.backgroundColor())
+                || appearance.fontFamily() != null && (appearance.fontFamily().length() > 120
+                        || !appearance.fontFamily().matches("[^\\r\\n,;{}]+"))) {
+            throw new InvalidProjectException("Caption appearance settings are outside the supported range");
+        }
+    }
+
+    private void validateFraming(FramingStyle style) {
+        if (style == null || !FRAMING_MODES.contains(style.mode()) || !BACKGROUNDS.contains(style.background())
+                || !validColor(style.backgroundColor()) || !validColor(style.backgroundEndColor())
+                || !finite(style.foregroundScale()) || style.foregroundScale() < 0.25
+                || style.foregroundScale() > 1.5 || !finite(style.verticalPosition()) || style.verticalPosition() < 0
+                || style.verticalPosition() > 1 || style.blurStrength() < 0 || style.blurStrength() > 50
+                || "image".equals(style.background()) && style.backgroundAsset() == null) {
+            throw new InvalidProjectException("Framing settings are outside the supported range");
+        }
+    }
+
+    private boolean validColor(String color) {
+        return color != null && color.matches("#[0-9A-Fa-f]{6}");
     }
 
     private void validateAudio(AudioMix audio) {

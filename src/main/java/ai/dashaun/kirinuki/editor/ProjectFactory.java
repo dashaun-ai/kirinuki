@@ -78,7 +78,8 @@ public class ProjectFactory {
 
     public EditPlan toPlan(ProjectDocument document, int clipIndex) {
         List<Shot> shots = document.shots().stream()
-                .map(shot -> shot.withCaptions(document.captions(), document.captionStyle()))
+                .map(shot -> shot.withCaptions(document.captions(), document.captionStyle())
+                        .withInheritedFraming(document.framing()))
                 .toList();
         return new EditPlan(clipIndex, document.theme(), shots, List.of());
     }

@@ -163,7 +163,34 @@ class SubtitleWriterTest {
                 .contains("PlayResX: 1080")
                 .contains("PlayResY: 1920")
                 .contains("Style: Default,Impact,64,")
-                .contains(",2,60,60,150,1");
+                .contains(",1,2,60,60,150,1");
+    }
+
+    @Test
+    void should_write_custom_caption_colors_weight_and_background() throws IOException {
+        SubtitleWriter writer = new SubtitleWriter(properties(Map.of()));
+        Path target = directory.resolve("styled.ass");
+        CaptionAppearance appearance = new CaptionAppearance("Brand Sans", null, 500, "#112233", "#FF0000",
+                "#000000", 3.5, 1.5, "#000000", .75);
+        CaptionStyle style = new CaptionStyle(true, "static", false, 78, 200, 3, "bottom", appearance);
+
+        writer.write(WORDS, 0, 6, target, null, style);
+
+        assertThat(Files.readString(target)).contains("Style: Default,Brand Sans,78,&H00332211,&H000000FF")
+                .contains(",0,3.5,1.5,3,2,60,60,200,1");
+    }
+
+    @Test
+    void should_supply_an_uploaded_font_directory_to_ffmpeg() throws IOException {
+        SubtitleWriter writer = new SubtitleWriter(properties(Map.of()));
+        Path font = directory.resolve("brand.ttf");
+        Files.writeString(font, "font");
+        CaptionAppearance appearance = new CaptionAppearance("Brand Sans", font.toString(), 700, "#FFFFFF",
+                "#FFFF00", "#000000", 4.0, 2.0, "#000000", 0.0);
+        CaptionStyle style = new CaptionStyle(true, "static", false, 78, 200, 3, "bottom", appearance);
+
+        assertThat(writer.filter(directory.resolve("captions.ass"), style))
+                .contains(":fontsdir=" + directory.toAbsolutePath());
     }
 
     @Test

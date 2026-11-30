@@ -44,6 +44,12 @@ public class EditorAssetController {
             throws IOException {
         Path path = assetService.resolve(videoId, filename);
         String contentType = Files.probeContentType(path);
+        String assetName = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (assetName.endsWith(".ttf")) {
+            contentType = "font/ttf";
+        } else if (assetName.endsWith(".otf")) {
+            contentType = "font/otf";
+        }
         MediaType mediaType = contentType == null ? MediaType.APPLICATION_OCTET_STREAM
                 : MediaType.parseMediaType(contentType);
         return ResponseEntity.ok().contentType(mediaType).body(new FileSystemResource(path));

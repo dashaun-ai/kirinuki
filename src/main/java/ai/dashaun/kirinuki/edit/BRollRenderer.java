@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 import ai.dashaun.kirinuki.candidate.Word;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
-import ai.dashaun.kirinuki.media.FfmpegClient;
 import ai.dashaun.kirinuki.render.SubtitleWriter;
 
 @Component
@@ -80,9 +79,9 @@ public class BRollRenderer {
         return (source + "split=2[bg][fg];"
                 + "[bg]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=8:2,scale=%d:%d[b];"
                 + "[fg]scale=%d:-2,crop=%d:ih:(iw-%d)/2:0[f];"
-                + "[b][f]overlay=(W-w)/2:(H-h)/2,setsar=1,subtitles=%s,format=yuv420p[vout]")
+                + "[b][f]overlay=(W-w)/2:(H-h)/2,setsar=1,%s,format=yuv420p[vout]")
                         .formatted(blurWidth, blurHeight, blurWidth, blurHeight, width, height,
-                                zoomed, width, width, FfmpegClient.escapeFilterPath(subtitles));
+                                zoomed, width, width, subtitleWriter.filter(subtitles, shot.captionStyle()));
     }
 
     private boolean isImage(Path asset) {

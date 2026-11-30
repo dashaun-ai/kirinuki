@@ -29,8 +29,7 @@ public class DesignedEditRenderer {
 
     private static final Logger log = LoggerFactory.getLogger(DesignedEditRenderer.class);
 
-    private static final String HANDLE = "</> your_javaguy";
-    private static final String ACCENT = "#e91e63";
+    private static final String DEFAULT_ACCENT = "#6DB33F";
     private static final String BG = "#0a0a0f";
 
     private final KirinukiPipelineProperties properties;
@@ -43,11 +42,12 @@ public class DesignedEditRenderer {
     private final EditMixer editMixer;
     private final BRollLibrary brollLibrary;
     private final BRollRenderer brollRenderer;
+    private final FrameComposer frameComposer;
 
     public DesignedEditRenderer(KirinukiPipelineProperties properties, ProcessRunner processRunner,
             TranscriptReader transcriptReader, SubtitleWriter subtitleWriter, List<LayoutRenderer> layouts,
             KineticRenderer kineticRenderer, ObjectMapper objectMapper, EditMixer editMixer,
-            BRollLibrary brollLibrary, BRollRenderer brollRenderer) {
+            BRollLibrary brollLibrary, BRollRenderer brollRenderer, FrameComposer frameComposer) {
         this.properties = properties;
         this.processRunner = processRunner;
         this.transcriptReader = transcriptReader;
@@ -58,6 +58,7 @@ public class DesignedEditRenderer {
         this.editMixer = editMixer;
         this.brollLibrary = brollLibrary;
         this.brollRenderer = brollRenderer;
+        this.frameComposer = frameComposer;
     }
 
     public void render(Path source, Path transcript, ScoredCandidate scored, EditPlan plan, String title,
@@ -83,7 +84,7 @@ public class DesignedEditRenderer {
         for (int index = 0; index < plan.shots().size(); index++) {
             Shot shot = plan.shots().get(index);
             Path segment = segmentsDir.resolve("shot-%03d.mp4".formatted(index));
-            renderShot(source, words, clipStart, clipDuration, shot, scene, title, segment);
+            renderShot(source, words, clipStart, clipDuration, shot, scene, title, plan.theme(), segment);
             segments.add(segment);
         }
 
@@ -92,7 +93,7 @@ public class DesignedEditRenderer {
     }
 
     private void renderShot(Path source, List<Word> words, double clipStart, double clipDuration, Shot shot,
-            Scene scene, String title, Path output) {
+            Scene scene, String title, String accent, Path output) {
         double duration = Math.max(0.1, shot.duration());
         double shotStart = clipStart + Math.max(0, shot.sourceInOrDefault());
         double shotEnd = shotStart + duration;
@@ -117,15 +118,17 @@ public class DesignedEditRenderer {
                 return;
             }
         }
-        LayoutRenderer layout = layoutFor(shot.type());
+        LayoutRenderer layout = shot.block() == ShotBlock.SOURCE || shot.block() == ShotBlock.CODE
+                ? layoutFor(shot.type())
+                : null;
         if (layout != null) {
             layout.render(source, words, clipStart, clipDuration, shot, scene, output);
         } else if (shot.block() == ShotBlock.SOURCE) {
-            renderSourceSegment(source, words, shotStart, shotEnd, duration, shot, output);
+            renderSourceSegment(source, words, shotStart, shotEnd, duration, shot, scene, output);
         } else {
             Path visual = output.resolveSibling(output.getFileName() + ".visual.mp4");
             try {
-                renderDesignedSegment(duration, shot, title, visual);
+                renderDesignedSegment(duration, shot, title, accent, visual);
                 burnCaptions(visual, words, shotStart, shotEnd, duration, shot, output);
             } finally {
                 deleteVisual(visual);
@@ -145,7 +148,7 @@ public class DesignedEditRenderer {
                 "-nostats",
                 "-i", input.toString(),
                 "-t", String.valueOf(duration),
-                "-vf", "subtitles=" + FfmpegClient.escapeFilterPath(subtitles),
+                "-vf", subtitleWriter.filter(subtitles, shot.captionStyle()),
                 "-map", "0:v:0",
                 "-map", "0:a:0?",
                 "-c:v", "libx264",
@@ -200,42 +203,40 @@ public class DesignedEditRenderer {
     }
 
     private void renderSourceSegment(Path source, List<Word> words, double shotStart, double shotEnd, double duration,
-            Shot shot, Path output) {
+            Shot shot, Scene scene, Path output) {
         KirinukiPipelineProperties.Render render = properties.render();
-        int width = render.width();
-        int height = render.height();
-        double zoom = shot.zoom() != null && shot.zoom() > 1 ? shot.zoom() : 1.0;
-
         Path subtitles = output.resolveSibling(output.getFileName() + ".ass");
         subtitleWriter.write(words, shotStart, shotEnd, subtitles, shot.captions(), shot.captionStyle());
 
-        StringBuilder filter = new StringBuilder();
-        filter.append("[0:v]scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1".formatted(width * 2, height * 2));
-        if (zoom > 1.0001) {
-            filter.append(",crop=w=trunc(iw/%s/2)*2:h=trunc(ih/%s/2)*2:x=(iw-ow)/2:y=(ih-oh)/2,scale=w=%d:h=%d:force_original_aspect_ratio=decrease"
-                    .formatted(zoom, zoom, width * 2, height * 2));
-        }
-        filter.append(",pad=%d:%d:(ow-iw)/2:(oh-ih)/2".formatted(width * 2, height * 2));
-        filter.append(",scale=%d:%d".formatted(width, height));
-        filter.append(",subtitles=%s".formatted(FfmpegClient.escapeFilterPath(subtitles)));
-        if (shot.headline() != null && !shot.headline().isBlank()) {
+        boolean headline = shot.headline() != null && !shot.headline().isBlank();
+        FrameComposer.Composition composition = frameComposer.compose("0:v", shot, scene, subtitles, render.width(),
+                render.height(), shotStart, headline ? "framed" : "vout");
+        String filter = composition.filter();
+        if (headline) {
             String boldFont = fontfile(properties.edit().boldFontPath());
             if (boldFont != null) {
-                filter.append(",drawtext=fontfile='%s':text='%s':x=(w-text_w)/2:y=140:fontsize=72:fontcolor=white:borderw=4:bordercolor=black"
-                        .formatted(FfmpegClient.escapeFilterPath(Path.of(boldFont)), escapeDrawtext(shot.headline())));
+                filter += ";[framed]drawtext=fontfile='%s':text='%s':x=(w-text_w)/2:y=140:fontsize=72:fontcolor=white:borderw=4:bordercolor=black,format=yuv420p[vout]"
+                        .formatted(FfmpegClient.escapeFilterPath(Path.of(boldFont)), escapeDrawtext(shot.headline()));
+            } else {
+                filter += ";[framed]format=yuv420p[vout]";
             }
         }
-        filter.append(",format=yuv420p");
 
         String binary = properties.media().binary();
-        processRunner.run(binary, List.of(binary,
+        List<String> command = new ArrayList<>(List.of(binary,
                 "-y",
                 "-hide_banner",
                 "-nostats",
                 "-ss", String.valueOf(shotStart),
+                "-i", source.toString()));
+        if (composition.backgroundInput()) {
+            command.addAll(List.of("-loop", "1", "-framerate", "30", "-i", shot.framing().backgroundAsset()));
+        }
+        command.addAll(List.of(
                 "-t", String.valueOf(duration),
-                "-i", source.toString(),
-                "-vf", filter.toString(),
+                "-filter_complex", filter,
+                "-map", "[vout]",
+                "-map", "0:a:0?",
                 "-c:v", "libx264",
                 "-preset", "veryfast",
                 "-crf", String.valueOf(render.crf()),
@@ -245,24 +246,24 @@ public class DesignedEditRenderer {
                 "-ar", "48000",
                 "-r", "30",
                 "-pix_fmt", "yuv420p",
-                output.toString()), properties.media().timeout());
+                output.toString()));
+        processRunner.run(binary, command, properties.media().timeout());
     }
 
-    private void renderDesignedSegment(double duration, Shot shot, String title, Path output) {
+    private void renderDesignedSegment(double duration, Shot shot, String title, String accent, Path output) {
         KirinukiPipelineProperties.Render render = properties.render();
         int width = render.width();
         int height = render.height();
         String bodyFontfile = fontfile(properties.edit().fontPath());
         String boldFontfile = fontfile(properties.edit().boldFontPath());
+        String accentColor = accent != null && accent.matches("#[0-9a-fA-F]{6}") ? accent : DEFAULT_ACCENT;
 
         StringBuilder filter = new StringBuilder();
         filter.append("[0:v]vignette=angle=PI/4.5");
 
-        filter.append(drawtextPlain(HANDLE, 60, 38, "#a0a0a0", false));
-
         if (title != null && !title.isBlank()) {
             String tag = truncate(title, 32).toUpperCase(Locale.ROOT);
-            filter.append(drawtextBox(tag, 120, 18, "white", ACCENT));
+            filter.append(drawtextBox(tag, 60, 24, "white", accentColor));
         }
 
         filter.append(drawtextPlain(blockLabel(shot.block()), height - 90, 26, "#606060", false));
@@ -270,33 +271,34 @@ public class DesignedEditRenderer {
         int y = height / 2 - 160;
         if (shot.block() == ShotBlock.SLAM && shot.headline() != null) {
             String text = wrap(shot.headline(), 10);
-            filter.append(drawtextWithFont(text, y, 140, "white", true, boldFontfile));
+            filter.append(drawtextWithFont(text, y, 140, "white", true, boldFontfile, output));
         } else if (shot.block() == ShotBlock.COUNTER && shot.headline() != null) {
-            filter.append(drawtextWithFont(shot.headline(), y, 160, ACCENT, true, boldFontfile));
+            filter.append(drawtextWithFont(shot.headline(), y, 160, accentColor, true, boldFontfile, output));
             y += 190;
             if (shot.subline() != null) {
-                filter.append(drawtextWithFont(shot.subline(), y, 60, "white", false, bodyFontfile));
+                filter.append(drawtextWithFont(shot.subline(), y, 60, "white", false, bodyFontfile, output));
             }
         } else {
             if (shot.headline() != null) {
                 String text = wrap(shot.headline(), 14);
-                filter.append(drawtextWithFont(text, y, 96, "white", true, boldFontfile));
-                y += 130;
+                filter.append(drawtextWithFont(text, y, 96, "white", true, boldFontfile, output));
+                y += 130 * lineCount(text);
             }
             if (shot.subline() != null) {
-                filter.append(drawtextWithFont(shot.subline(), y, 56, ACCENT, false, bodyFontfile));
-                y += 90;
+                String text = wrap(shot.subline(), 36);
+                filter.append(drawtextWithFont(text, y, 56, accentColor, false, bodyFontfile, output));
+                y += 90 * lineCount(text);
             }
         }
 
         if (shot.lines() != null && !shot.lines().isEmpty()) {
-            String lines = String.join("\\n", shot.lines());
-            filter.append(drawtextWithFont(lines, y + 30, 46, "white", false, bodyFontfile));
+            String lines = String.join("\n", shot.lines());
+            filter.append(drawtextWithFont(lines, y + 30, 46, "white", false, bodyFontfile, output));
         }
 
         if (shot.logos() != null && !shot.logos().isEmpty() && shot.block() == ShotBlock.LOGO_WALL) {
             String logos = String.join("    ", shot.logos()).toUpperCase(Locale.ROOT);
-            filter.append(drawtextWithFont(logos, height - 180, 48, "white", false, boldFontfile));
+            filter.append(drawtextWithFont(logos, height - 180, 48, "white", false, boldFontfile, output));
         }
 
         filter.append(",format=yuv420p");
@@ -326,26 +328,36 @@ public class DesignedEditRenderer {
     }
 
     private String drawtextPlain(String text, int y, int size, String color, boolean strong) {
-        return drawtext(text, y, size, color, strong, null, null);
+        return drawtext(text, y, size, color, strong, null, null, null);
     }
 
-    private String drawtextWithFont(String text, int y, int size, String color, boolean strong, String fontfile) {
-        return drawtext(text, y, size, color, strong, fontfile, null);
+    private String drawtextWithFont(String text, int y, int size, String color, boolean strong, String fontfile,
+            Path output) {
+        return drawtext(text, y, size, color, strong, fontfile, null, output);
     }
 
     private String drawtextBox(String text, int y, int size, String color, String boxColor) {
-        return drawtext(text, y, size, color, false, null, boxColor);
+        return drawtext(text, y, size, color, false, null, boxColor, null);
     }
 
-    private String drawtext(String text, int y, int size, String color, boolean strong, String fontfile, String boxColor) {
-        String escaped = escapeDrawtext(text);
+    private String drawtext(String text, int y, int size, String color, boolean strong, String fontfile, String boxColor,
+            Path output) {
+        if (text.contains("\n") && output != null) {
+            StringBuilder lines = new StringBuilder();
+            String[] split = text.split("\n");
+            for (int index = 0; index < split.length; index++) {
+                lines.append(drawtext(split[index], y + index * (size + size / 4), size, color, strong, fontfile,
+                        boxColor, null));
+            }
+            return lines.toString();
+        }
         StringBuilder params = new StringBuilder();
         if (fontfile != null && !fontfile.isEmpty()) {
             params.append("fontfile='").append(FfmpegClient.escapeFilterPath(Path.of(fontfile))).append("'");
         } else {
             params.append("font='DejaVu Sans'");
         }
-        params.append(":text='").append(escaped).append("'");
+        params.append(":text='").append(escapeDrawtext(text)).append("'");
         params.append(":x=(w-text_w)/2:y=").append(y);
         params.append(":fontsize=").append(size);
         params.append(":fontcolor=").append(color);
@@ -362,18 +374,27 @@ public class DesignedEditRenderer {
         return block.name().replace("_", " ");
     }
 
-    private String wrap(String text, int maxWordsPerLine) {
+    private String wrap(String text, int maxLineLength) {
         String[] words = text.split("\\s+");
         StringBuilder wrapped = new StringBuilder();
-        for (int i = 0; i < words.length; i++) {
-            if (i > 0 && i % maxWordsPerLine == 0) {
-                wrapped.append("\\n");
-            } else if (i > 0) {
+        StringBuilder line = new StringBuilder();
+        for (String word : words) {
+            if (!line.isEmpty() && line.length() + 1 + word.length() > maxLineLength) {
+                wrapped.append("\n");
+                line.setLength(0);
+            }
+            if (!line.isEmpty()) {
+                line.append(" ");
                 wrapped.append(" ");
             }
-            wrapped.append(words[i]);
+            line.append(word);
+            wrapped.append(word);
         }
         return wrapped.toString();
+    }
+
+    private int lineCount(String text) {
+        return text.split("\n").length;
     }
 
     private String truncate(String text, int maxLength) {
@@ -389,7 +410,7 @@ public class DesignedEditRenderer {
                 .replace("'", "\\'")
                 .replace(":", "\\:")
                 .replace("%", "\\%")
-                .replace("\n", " ");
+                .replace("\n", "\\n");
     }
 
     private String fontfile(String configured) {

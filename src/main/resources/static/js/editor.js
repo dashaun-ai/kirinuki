@@ -29,10 +29,26 @@
     };
 
     const player = $("sourcePlayer");
+    const backdropPlayer = $("backdropPlayer");
     const brollPlayer = $("brollVideoPreview");
     const BLOCKS = ["SOURCE", "SLAM", "HIGHLIGHT", "TERMINAL", "CODE", "LOGO_WALL", "DIAGRAM", "STAMP",
         "COUNTER", "IMAGE", "OUTRO"];
     const TYPES = ["SPEAKER", "CODE", "DIALOGUE_2UP", "DIALOGUE_3UP", "MIXED", "KINETIC"];
+    const FRAMING_MODES = ["auto", "smart-crop", "blur-fill", "brand", "split", "fit", "manual"];
+    const DEFAULT_APPEARANCE = {
+        fontFamily: null, fontAsset: null, fontWeight: 700, textColor: "#FFFFFF", highlightColor: "#FFFF00",
+        outlineColor: "#000000", outlineWidth: 4, shadowDepth: 2, backgroundColor: "#000000", backgroundOpacity: 0
+    };
+    const DEFAULT_FRAMING = {
+        mode: "auto", background: "solid", backgroundColor: "#101210", backgroundEndColor: "#253321",
+        backgroundAsset: null, foregroundScale: 1, verticalPosition: .5, blurStrength: 18
+    };
+    const CAPTION_PRESETS = {
+        spring: { template: "pop", uppercase: false, appearance: { ...DEFAULT_APPEARANCE, highlightColor: "#6DB33F" } },
+        minimal: { template: "static", uppercase: false, appearance: { ...DEFAULT_APPEARANCE, fontWeight: 500, outlineWidth: 0, shadowDepth: 1 } },
+        bold: { template: "karaoke", uppercase: true, appearance: { ...DEFAULT_APPEARANCE, fontWeight: 800, highlightColor: "#6DB33F", outlineWidth: 5 } },
+        clean: { template: "static", uppercase: false, appearance: { ...DEFAULT_APPEARANCE, fontWeight: 600, outlineWidth: 2, shadowDepth: 0, backgroundOpacity: .65 } }
+    };
 
     async function api(path, options = {}) {
         const response = await fetch(path, {
@@ -93,6 +109,35 @@
         if (!reference?.startsWith("asset:")) return null;
         const name = reference.substring(6);
         return state.project.assets.find(asset => asset.name === name) || null;
+    }
+
+    function normalizeDocument(document) {
+        document.framing = { ...DEFAULT_FRAMING, ...(document.framing || {}) };
+        document.captionStyle.appearance = { ...DEFAULT_APPEARANCE, ...(document.captionStyle.appearance || {}) };
+        document.shots.forEach(shot => { if (shot.framing === undefined) shot.framing = null; });
+        return document;
+    }
+
+    async function registerFonts(assets) {
+        state.fontFamilies = state.fontFamilies || new Set();
+        for (const asset of (assets || []).filter(item => item.kind === "font" && item.fontFamily)) {
+            if (state.fontFamilies.has(asset.name)) continue;
+            try {
+                const face = new FontFace(asset.fontFamily, `url("${asset.url}")`);
+                const loaded = await face.load();
+                document.fonts.add(loaded);
+                state.fontFamilies.add(asset.name);
+            } catch (error) {
+                console.warn("Could not load caption font", error);
+            }
+            updateCaptionPreview();
+        }
+    }
+
+    function rgba(hex, opacity) {
+        const value = /^#[0-9a-f]{6}$/i.test(hex || "") ? hex.substring(1) : "000000";
+        const channels = [0, 2, 4].map(offset => parseInt(value.substring(offset, offset + 2), 16));
+        return `rgba(${channels.join(",")},${Number(opacity) || 0})`;
     }
 
     function setSaveStatus(text, kind = "") {
@@ -156,20 +201,23 @@
         state.project.assets = response.assets || state.project.assets || [];
         renderHeader();
         renderAssets();
+        registerFonts(state.project.assets);
     }
 
     async function loadProject() {
         try {
             const response = await api(`${base}/project`);
             state.project = response;
-            state.doc = response.document;
+            state.doc = normalizeDocument(response.document);
             state.revision = response.revision;
             state.selectedShotId = state.doc.shots[0]?.id || null;
             state.timelineTime = 0;
             player.src = response.sourceUrl;
+            backdropPlayer.src = response.sourceUrl;
             player.volume = Math.min(1, state.doc.audio.sourceVolume);
             setSaveStatus("All changes saved");
             renderAll();
+            registerFonts(response.assets);
             if (["QUEUED", "RENDERING"].includes(response.status)) scheduleRenderRefresh();
         } catch (error) {
             showAlert(error.message);
@@ -238,7 +286,7 @@
             subline: block === "HIGHLIGHT" ? "Add supporting context" : null,
             lines: null, logos: null, imageQuery: null, zoom: 1, transition: null,
             type: "SPEAKER", speaker: null, speakers: null, kinetic: null, focus: null,
-            captions: null, captionStyle: null
+            captions: null, captionStyle: null, framing: null
         };
     }
 
@@ -399,6 +447,7 @@
                 <div class="editor-field"><label>Lines <span class="editor-range-value">one per line</span></label><textarea data-shot-field="lines">${esc((shot.lines || []).join("\n"))}</textarea></div>
                 <div class="editor-field"><label>Speakers <span class="editor-range-value">comma separated</span></label><input data-shot-field="speakers" value="${esc((shot.speakers || []).join(", "))}"/></div>
             </div>
+            ${framingControls("shot")}
             <div class="inspector-group">
                 <div class="inspector-group-title">Timing</div>
                 <div class="editor-field-row">
@@ -418,24 +467,81 @@
                     <div class="editor-field"><label>Width</label><input type="number" min="0.05" max="1" step="0.01" data-focus-field="w" value="${focus.w}"/></div>
                     <div class="editor-field"><label>Height</label><input type="number" min="0.05" max="1" step="0.01" data-focus-field="h" value="${focus.h}"/></div>
                 </div>
-                <p class="editor-help">Normalized source coordinates. Use 0, 0, 1, 1 for the full frame. Cropping applies to speaker, code and mixed layouts.</p>
-            </div>`;
+                <p class="editor-help">Normalized source coordinates. Use 0, 0, 1, 1 for the full frame. Choose Manual framing to apply this region.</p>
+            </div>
+            ${framingControls("project")}`;
+    }
+
+    function framingControls(scope) {
+        const shot = selectedShot();
+        const inherited = scope === "shot" && !shot.framing;
+        const style = scope === "project" ? state.doc.framing : shot.framing || state.doc.framing;
+        const images = state.project.assets.filter(asset => asset.kind === "image");
+        const mode = inherited ? "" : style.mode;
+        return `<div class="inspector-group framing-controls">
+            <div class="inspector-group-title">${scope === "project" ? "Project default framing" : "Shot framing"}</div>
+            <div class="editor-field"><label>Mode</label><select data-framing-scope="${scope}" data-framing-field="mode">
+                ${scope === "shot" ? `<option value="" ${inherited ? "selected" : ""}>Inherit project default</option>` : ""}${options(FRAMING_MODES, mode)}
+            </select></div>
+            <div class="editor-field"><label>Background</label><select data-framing-scope="${scope}" data-framing-field="background">
+                ${options(["solid", "gradient", "image"], style.background)}
+            </select></div>
+            <div class="editor-field-row">
+                <div class="editor-field"><label>Color</label><input type="color" data-framing-scope="${scope}" data-framing-field="backgroundColor" value="${style.backgroundColor}"/></div>
+                <div class="editor-field"><label>Gradient end</label><input type="color" data-framing-scope="${scope}" data-framing-field="backgroundEndColor" value="${style.backgroundEndColor}"/></div>
+            </div>
+            <div class="editor-field"><label>Background image</label><select data-framing-scope="${scope}" data-framing-field="backgroundAsset">
+                <option value="">Choose an uploaded image</option>${images.map(asset => `<option value="asset:${esc(asset.name)}" ${style.backgroundAsset === "asset:" + asset.name ? "selected" : ""}>${esc(asset.name)}</option>`).join("")}
+            </select></div>
+            <div class="editor-field"><label>Foreground size <span class="editor-range-value">${Math.round(style.foregroundScale * 100)}%</span></label>
+                <input type="range" min="0.25" max="1.5" step="0.05" data-framing-scope="${scope}" data-framing-field="foregroundScale" value="${style.foregroundScale}"/></div>
+            <div class="editor-field"><label>Vertical position <span class="editor-range-value">${Math.round(style.verticalPosition * 100)}%</span></label>
+                <input type="range" min="0" max="1" step="0.05" data-framing-scope="${scope}" data-framing-field="verticalPosition" value="${style.verticalPosition}"/></div>
+            <div class="editor-field"><label>Blur strength</label><input type="number" min="0" max="50" data-framing-scope="${scope}" data-framing-field="blurStrength" value="${style.blurStrength}"/></div>
+            <p class="editor-help">Auto crops reliable speaker shots and preserves code or screen share with blurred fill. Brand and split modes use the selected background.</p>
+        </div>`;
     }
 
     function renderCaptions() {
         const style = state.doc.captionStyle;
+        const appearance = style.appearance;
+        const fonts = state.project.assets.filter(asset => asset.kind === "font");
         $("captionsTab").innerHTML = `
             <div class="caption-settings">
                 <div class="inspector-section-head"><div><span class="editor-eyebrow">Subtitle track</span><h3>Captions</h3></div><span class="editor-count">${state.doc.captions.length}</span></div>
+                <div class="editor-field"><label>Style preset</label><select id="captionPreset"><option value="">Custom</option>
+                    <option value="spring">Spring</option><option value="minimal">Minimal</option><option value="bold">Bold karaoke</option><option value="clean">Clean code</option>
+                </select></div>
                 <label class="editor-check"><input type="checkbox" data-style-field="enabled" ${style.enabled ? "checked" : ""}/>Show captions</label>
                 <label class="editor-check"><input type="checkbox" data-style-field="uppercase" ${style.uppercase ? "checked" : ""}/>Uppercase text</label>
                 <div class="editor-field-row">
                     <div class="editor-field"><label>Animation</label><select data-style-field="template">${options(["static", "pop", "fade", "slide", "karaoke"], style.template)}</select></div>
                     <div class="editor-field"><label>Position</label><select data-style-field="position">${options(["bottom", "middle", "top"], style.position)}</select></div>
                 </div>
-                <div class="editor-field-row">
+                <div class="editor-field"><label>Font</label><select id="captionFont"><option value="">Default font</option>
+                    ${fonts.map(asset => `<option value="asset:${esc(asset.name)}" ${appearance.fontAsset === "asset:" + asset.name ? "selected" : ""}>${esc(asset.fontFamily || asset.name)}</option>`).join("")}
+                </select></div>
+                <label class="small-action font-upload" for="fontInput">Upload TTF or OTF font</label><input id="fontInput" type="file" accept=".ttf,.otf" hidden/>
+                <div class="editor-field-row caption-spacing-row">
+                    <div class="editor-field"><label>Weight</label><select data-appearance-field="fontWeight">${options(["400", "500", "600", "700", "800", "900"], String(appearance.fontWeight))}</select></div>
                     <div class="editor-field"><label>Font size</label><input type="number" min="20" max="160" data-style-field="fontSize" value="${style.fontSize}"/></div>
-                    <div class="editor-field"><label>Margin</label><input type="number" min="0" max="800" data-style-field="marginBottom" value="${style.marginBottom}"/></div>
+                </div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Text</label><input type="color" data-appearance-field="textColor" value="${appearance.textColor}"/></div>
+                    <div class="editor-field"><label>Active word</label><input type="color" data-appearance-field="highlightColor" value="${appearance.highlightColor}"/></div>
+                </div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Outline</label><input type="color" data-appearance-field="outlineColor" value="${appearance.outlineColor}"/></div>
+                    <div class="editor-field"><label>Background</label><input type="color" data-appearance-field="backgroundColor" value="${appearance.backgroundColor}"/></div>
+                </div>
+                <div class="editor-field-row three">
+                    <div class="editor-field"><label>Outline width</label><input type="number" min="0" max="20" step="0.5" data-appearance-field="outlineWidth" value="${appearance.outlineWidth}"/></div>
+                    <div class="editor-field"><label>Shadow</label><input type="number" min="0" max="20" step="0.5" data-appearance-field="shadowDepth" value="${appearance.shadowDepth}"/></div>
+                    <div class="editor-field"><label>Box opacity</label><input type="number" min="0" max="1" step="0.05" data-appearance-field="backgroundOpacity" value="${appearance.backgroundOpacity}"/></div>
+                </div>
+                <div class="editor-field-row">
+                    <div class="editor-field"><label>Words per caption</label><input type="number" min="1" max="12" data-style-field="wordsPerCaption" value="${style.wordsPerCaption}"/></div>
+                    <div class="editor-field"><label>Safe-area margin</label><input type="number" min="0" max="800" data-style-field="marginBottom" value="${style.marginBottom}"/></div>
                 </div>
                 <button class="small-action" id="addCaptionBtn">+ Add caption at playhead</button>
             </div>
@@ -478,9 +584,9 @@
         const assets = state.project.assets || [];
         $("assetGrid").innerHTML = assets.length ? assets.map(asset => `
             <div class="asset-card">
-                ${asset.kind === "image" ? `<img src="${esc(asset.url)}" alt="${esc(asset.name)}"/>` : asset.kind === "video" ? `<video src="${esc(asset.url)}" muted></video>` : '<div class="asset-audio-icon">♪</div>'}
-                <div class="asset-card-body"><div class="asset-card-name" title="${esc(asset.name)}">${esc(asset.name)}</div>
-                    <button data-use-asset="${esc(asset.name)}" data-asset-kind="${asset.kind}">${asset.kind === "audio" ? "Use as music" : "Use as B-roll"}</button></div>
+                ${asset.kind === "image" ? `<img src="${esc(asset.url)}" alt="${esc(asset.name)}"/>` : asset.kind === "video" ? `<video src="${esc(asset.url)}" muted></video>` : asset.kind === "font" ? '<div class="asset-audio-icon">Aa</div>' : '<div class="asset-audio-icon">♪</div>'}
+                <div class="asset-card-body"><div class="asset-card-name" title="${esc(asset.name)}">${esc(asset.fontFamily || asset.name)}</div>
+                    <button data-use-asset="${esc(asset.name)}" data-asset-kind="${asset.kind}">${asset.kind === "audio" ? "Use as music" : asset.kind === "font" ? "Use for captions" : "Use as B-roll"}</button></div>
             </div>`).join("") : '<div class="inspector-empty">No uploaded assets yet.</div>';
     }
 
@@ -541,7 +647,9 @@
         const broll = shot.block === "IMAGE" ? assetFor(shot.imageQuery) : null;
         const videoBroll = broll?.kind === "video";
         const designed = shot.block !== "SOURCE" && shot.block !== "IMAGE";
-        player.style.visibility = designed || broll ? "hidden" : "visible";
+        const sourceVisible = !designed && !broll;
+        player.style.visibility = sourceVisible ? "visible" : "hidden";
+        updateFramingPreview(shot, sourceVisible);
         $("brollPreview").hidden = broll?.kind !== "image";
         if (broll?.kind === "image") $("brollPreview").src = broll.url;
         brollPlayer.hidden = !videoBroll;
@@ -559,10 +667,46 @@
         if (designed) {
             $("designedHeadline").textContent = shot.headline || shot.block.replaceAll("_", " ");
             $("designedSubline").textContent = shot.subline || "";
+            $("designedSubline").style.color = /^#[0-9a-f]{6}$/i.test(state.doc.theme || "") ? state.doc.theme : "#6DB33F";
             $("designedLines").textContent = (shot.lines || []).join("\n");
         }
         $("designedBlock").textContent = shot.block.replaceAll("_", " ");
         updateCaptionPreview();
+    }
+
+    function updateFramingPreview(shot, visible) {
+        const style = shot.framing || state.doc.framing;
+        const mode = style.mode === "auto" ? (shot.focus ? "manual" : "blur-fill") : style.mode;
+        const stage = $("previewStage");
+        const image = assetFor(style.backgroundAsset);
+        stage.style.backgroundColor = style.backgroundColor;
+        stage.style.backgroundImage = style.background === "gradient"
+            ? `linear-gradient(180deg,${style.backgroundColor},${style.backgroundEndColor})`
+            : style.background === "image" && image ? `url("${image.url}")` : "none";
+        stage.style.backgroundSize = "cover";
+        stage.style.backgroundPosition = "center";
+        backdropPlayer.hidden = !visible || mode !== "blur-fill";
+        backdropPlayer.style.filter = `blur(${Math.max(3, style.blurStrength / 2)}px)`;
+        if (backdropPlayer.hidden) backdropPlayer.pause();
+        else if (!player.paused) backdropPlayer.play().catch(() => {});
+
+        Object.assign(player.style, {
+            left: "0", top: "0", width: "100%", height: "100%", objectFit: "contain", objectPosition: "50% 50%",
+            transform: "none", transformOrigin: "50% 50%"
+        });
+        if (mode === "smart-crop" || mode === "manual") {
+            const focus = shot.focus;
+            player.style.objectFit = "cover";
+            player.style.objectPosition = focus ? `${(focus.x + focus.w / 2) * 100}% ${(focus.y + focus.h / 2) * 100}%` : "50% 50%";
+            player.style.transform = `scale(${shot.zoom || 1})`;
+        } else if (mode === "split") {
+            Object.assign(player.style, { left: "4%", top: "8%", width: "92%", height: "62%" });
+            player.style.transform = `scale(${style.foregroundScale * (shot.zoom || 1)})`;
+            player.style.transformOrigin = `50% ${style.verticalPosition * 100}%`;
+        } else {
+            player.style.transform = `scale(${style.foregroundScale * (shot.zoom || 1)})`;
+            player.style.transformOrigin = `50% ${style.verticalPosition * 100}%`;
+        }
     }
 
     function syncVideoBroll(shot) {
@@ -573,6 +717,7 @@
 
     function updateCaptionPreview() {
         const style = state.doc.captionStyle;
+        const appearance = style.appearance;
         const cue = state.doc.captions.find(item => player.currentTime >= item.start && player.currentTime <= item.end);
         const element = $("captionPreview");
         if (!style.enabled || !cue) {
@@ -585,6 +730,16 @@
         element.hidden = false;
         element.textContent = style.uppercase ? cue.text.toUpperCase() : cue.text;
         element.style.fontSize = Math.max(9, style.fontSize / 4.2) + "px";
+        element.style.fontFamily = appearance.fontFamily ? `"${appearance.fontFamily}",Arial,sans-serif` : "Arial,sans-serif";
+        element.style.fontWeight = appearance.fontWeight;
+        element.style.color = appearance.textColor;
+        element.style.webkitTextStroke = `${appearance.outlineWidth / 4}px ${appearance.outlineColor}`;
+        element.style.textShadow = `0 ${appearance.shadowDepth / 4}px ${appearance.shadowDepth / 4}px ${appearance.outlineColor}`;
+        element.style.backgroundColor = rgba(appearance.backgroundColor, appearance.backgroundOpacity);
+        element.style.padding = appearance.backgroundOpacity > 0 ? ".2em .35em" : "0";
+        element.style.borderRadius = ".25em";
+        element.style.top = style.position === "top" ? `${style.marginBottom / 19.2}%` : "";
+        element.style.bottom = style.position === "bottom" ? `${style.marginBottom / 19.2}%` : "";
         element.className = `caption-preview ${style.position} ${changed ? style.template : ""}`;
     }
 
@@ -602,6 +757,7 @@
         const sourceTime = state.doc.sourceStart + shot.sourceIn + local;
         state.seeking = true;
         player.currentTime = sourceTime;
+        if (Number.isFinite(backdropPlayer.duration)) backdropPlayer.currentTime = sourceTime;
         renderShotList();
         renderInspector();
         renderTimeline();
@@ -613,6 +769,7 @@
         if (!state.doc) return;
         if (!player.paused || !brollPlayer.paused) {
             player.pause();
+            backdropPlayer.pause();
             brollPlayer.pause();
             $("playBtn").textContent = "▶";
             return;
@@ -621,6 +778,7 @@
         const shot = selectedShot();
         const broll = shot?.block === "IMAGE" ? assetFor(shot.imageQuery) : null;
         const playback = [player.play()];
+        if (!backdropPlayer.hidden) playback.push(backdropPlayer.play());
         if (broll?.kind === "video") {
             syncVideoBroll(shot);
             playback.push(brollPlayer.play());
@@ -689,6 +847,61 @@
         });
     }
 
+    function updateFraming(scope, field, value) {
+        if (field === "background" && value === "image"
+                && !state.project.assets.some(asset => asset.kind === "image")) {
+            toast("Upload an image before choosing an image background");
+            renderInspector();
+            return;
+        }
+        mutate(() => {
+            const shot = selectedShot();
+            if (scope === "shot" && field === "mode" && !value) {
+                shot.framing = null;
+                return;
+            }
+            const target = scope === "project" ? state.doc.framing
+                : (shot.framing = shot.framing || clone(state.doc.framing));
+            if (["foregroundScale", "verticalPosition"].includes(field)) target[field] = Number(value);
+            else if (field === "blurStrength") target[field] = Number(value);
+            else if (field === "backgroundAsset") target[field] = value || null;
+            else target[field] = value;
+            if (field === "background" && value === "image" && !target.backgroundAsset) {
+                const image = state.project.assets.find(asset => asset.kind === "image");
+                target.backgroundAsset = image ? "asset:" + image.name : null;
+            }
+            if (field === "backgroundAsset" && !value && target.background === "image") target.background = "solid";
+        });
+    }
+
+    function updateAppearance(field, value) {
+        mutate(() => {
+            state.doc.captionStyle.appearance[field] = ["fontWeight", "outlineWidth", "shadowDepth", "backgroundOpacity"].includes(field)
+                ? Number(value) : value;
+        });
+    }
+
+    function applyCaptionPreset(name) {
+        const preset = CAPTION_PRESETS[name];
+        if (!preset) return;
+        mutate(() => {
+            const current = state.doc.captionStyle;
+            const fontAsset = current.appearance.fontAsset;
+            const fontFamily = current.appearance.fontFamily;
+            current.template = preset.template;
+            current.uppercase = preset.uppercase;
+            current.appearance = { ...preset.appearance, fontAsset, fontFamily };
+        });
+    }
+
+    function selectCaptionFont(reference) {
+        mutate(() => {
+            const asset = reference ? assetFor(reference) : null;
+            state.doc.captionStyle.appearance.fontAsset = reference || null;
+            state.doc.captionStyle.appearance.fontFamily = asset?.fontFamily || null;
+        });
+    }
+
     function updateCaption(cueId, field, value) {
         mutate(() => {
             const cue = state.doc.captions.find(item => item.id === cueId);
@@ -724,6 +937,15 @@
             switchTab("audio");
             return;
         }
+        if (kind === "font") {
+            const asset = assetFor("asset:" + name);
+            mutate(() => {
+                state.doc.captionStyle.appearance.fontAsset = "asset:" + name;
+                state.doc.captionStyle.appearance.fontFamily = asset?.fontFamily || null;
+            });
+            switchTab("captions");
+            return;
+        }
         const shot = selectedShot();
         if (!shot) return;
         mutate(() => {
@@ -741,16 +963,25 @@
         data.append("file", file);
         $("assetUploadStatus").textContent = "Uploading " + file.name + "…";
         try {
-            await api(`/videos/${config.videoId}/editor/assets`, { method: "POST", body: data });
+            const uploaded = await api(`/videos/${config.videoId}/editor/assets`, { method: "POST", body: data });
             const response = await api(`${base}/project`);
             updateProjectMetadata(response);
             renderAudio();
+            if (uploaded.kind === "font") {
+                mutate(() => {
+                    state.doc.captionStyle.appearance.fontAsset = "asset:" + uploaded.name;
+                    state.doc.captionStyle.appearance.fontFamily = uploaded.fontFamily;
+                });
+            } else {
+                renderCaptions();
+            }
             $("assetUploadStatus").textContent = "Upload complete";
-            toast("Asset added to this video");
+            toast(uploaded.kind === "font" ? "Font added and applied to captions" : "Asset added to this video");
         } catch (error) {
             $("assetUploadStatus").textContent = error.message;
         } finally {
             $("assetInput").value = "";
+            if ($("fontInput")) $("fontInput").value = "";
         }
     }
 
@@ -809,7 +1040,7 @@
                 method: "POST", body: JSON.stringify({ revision: state.revision })
             });
             pushUndo();
-            state.doc = response.document;
+            state.doc = normalizeDocument(response.document);
             state.revision = response.revision;
             state.selectedShotId = state.doc.shots[0]?.id;
             state.timelineTime = 0;
@@ -942,11 +1173,19 @@
         $("designTab").addEventListener("change", event => {
             if (event.target.dataset.shotField) updateShotField(event.target.dataset.shotField, event.target.value);
             if (event.target.dataset.focusField) updateFocusField(event.target.dataset.focusField, event.target.value);
+            if (event.target.dataset.framingField) {
+                updateFraming(event.target.dataset.framingScope, event.target.dataset.framingField, event.target.value);
+            }
         });
         $("captionsTab").addEventListener("change", event => {
+            if (event.target.id === "captionPreset") applyCaptionPreset(event.target.value);
+            if (event.target.id === "captionFont") selectCaptionFont(event.target.value);
+            if (event.target.id === "fontInput") uploadAsset(event.target.files[0]);
+            if (event.target.dataset.appearanceField) updateAppearance(event.target.dataset.appearanceField, event.target.value);
             if (event.target.dataset.styleField) {
                 const field = event.target.dataset.styleField;
-                const value = event.target.type === "checkbox" ? event.target.checked : ["fontSize", "marginBottom"].includes(field) ? Number(event.target.value) : event.target.value;
+                const value = event.target.type === "checkbox" ? event.target.checked
+                    : ["fontSize", "marginBottom", "wordsPerCaption"].includes(field) ? Number(event.target.value) : event.target.value;
                 mutate(() => { state.doc.captionStyle[field] = value; });
             }
             if (event.target.dataset.captionField) updateCaption(event.target.dataset.captionId, event.target.dataset.captionField, event.target.value);
@@ -977,8 +1216,12 @@
         });
 
         player.addEventListener("loadedmetadata", () => seekTimeline(state.timelineTime));
+        backdropPlayer.addEventListener("loadedmetadata", () => {
+            if (Number.isFinite(player.currentTime)) backdropPlayer.currentTime = player.currentTime;
+        });
         player.addEventListener("seeked", () => { state.seeking = false; updateCaptionPreview(); });
         player.addEventListener("pause", () => {
+            backdropPlayer.pause();
             brollPlayer.pause();
             $("playBtn").textContent = "▶";
         });
