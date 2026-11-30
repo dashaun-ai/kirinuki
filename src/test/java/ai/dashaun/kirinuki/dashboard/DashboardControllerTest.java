@@ -50,6 +50,20 @@ class DashboardControllerTest {
     }
 
     @Test
+    void index_should_render_the_landing_page() {
+        assertThat(controller.index()).isEqualTo("landing");
+    }
+
+    @Test
+    void library_should_expose_videos() {
+        when(videoService.findAll()).thenReturn(List.of());
+        ConcurrentModel model = new ConcurrentModel();
+
+        assertThat(controller.library(model)).isEqualTo("videos");
+        assertThat(model).containsKey("videos");
+    }
+
+    @Test
     void render_designed_should_call_service_render() {
         String result = controller.renderDesigned(videoId, 2);
 

@@ -46,7 +46,12 @@ public class DashboardController {
     }
 
     @GetMapping("/")
-    public String index(Model model) {
+    public String index() {
+        return "landing";
+    }
+
+    @GetMapping("/studio")
+    public String library(Model model) {
         model.addAttribute("videos", videoService.findAll());
         return "videos";
     }
@@ -54,7 +59,7 @@ public class DashboardController {
     @PostMapping("/ingest")
     public String ingest(@RequestParam String url) {
         videoService.ingest(url);
-        return "redirect:/";
+        return "redirect:/studio";
     }
 
     @GetMapping("/videos/{videoId}/dashboard")

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="description" content="Kirinuki finds the strongest moments in long-form video, turns them into polished vertical clips, and gives you the tools to make every cut your own."/>
+    <meta name="theme-color" content="#f4f1e9"/>
+    <meta property="og:title" content="Kirinuki — Long stories. Short masterpieces."/>
+    <meta property="og:description" content="AI-assisted clip discovery, thoughtful editing, and platform-ready content in one focused studio."/>
+    <meta property="og:type" content="website"/>
+    <title>Kirinuki — Long stories. Short masterpieces.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/landing.css}"/>
+    <script>document.documentElement.classList.add("js");</script>
+    <script th:src="@{/js/landing.js}" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header" id="siteHeader">
+    <div class="nav-shell">
+        <a class="landing-brand" th:href="@{/}" aria-label="Kirinuki home">
+            <span class="brand-mark" aria-hidden="true"><span>切</span></span>
+            <span class="brand-name">kirinuki<span class="brand-period">.</span></span>
+        </a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Open navigation">
+            <span></span><span></span>
+        </button>
+        <nav class="site-nav" id="siteNav" aria-label="Main navigation">
+            <a href="#product">Product</a>
+            <a href="#workflow">How it works</a>
+            <a href="#control">Why Kirinuki</a>
+            <a href="#faq">FAQ</a>
+        </nav>
+        <div class="nav-actions">
+            <a class="github-link" href="https://github.com/dashaun-ai/kirinuki" target="_blank" rel="noreferrer" aria-label="Kirinuki on GitHub">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.56 9.56 0 0 1 12 6.82a9.6 9.6 0 0 1 2.5.34c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85V21c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+            </a>
+            <a class="button button-dark button-small" th:href="@{/studio}">Open studio <span aria-hidden="true">↗</span></a>
+        </div>
+    </div>
+</header>
+
+<main id="main">
+    <section class="hero">
+        <div class="hero-orbit orbit-one" aria-hidden="true"></div>
+        <div class="hero-orbit orbit-two" aria-hidden="true"></div>
+        <div class="hero-grid page-shell">
+            <div class="hero-copy reveal">
+                <div class="eyebrow-pill"><span class="status-dot"></span> Your next clip is already in there</div>
+                <h1>Long stories.<br/>Short <em>masterpieces.</em></h1>
+                <p class="hero-lede">Turn long-form conversations, tutorials, and streams into shorts people actually want to watch. Kirinuki finds the moments. You keep the creative say.</p>
+                <div class="hero-actions">
+                    <a class="button button-accent" th:href="@{/studio}">Create your first clip <span class="button-arrow" aria-hidden="true">↗</span></a>
+                    <a class="text-link" href="#workflow"><span class="play-icon" aria-hidden="true">▶</span> See how it works</a>
+                </div>
+                <div class="hero-assurance">
+                    <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg> Human-approved by design</span>
+                    <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 4 4.5v4.8c0 3.8 2.5 6.8 6 8.7 3.5-1.9 6-4.9 6-8.7V4.5L10 2Z"/></svg> Your content, your control</span>
+                </div>
+            </div>
+
+            <div class="hero-product reveal" aria-label="A preview of Kirinuki discovering and framing clips">
+                <div class="accent-scribble" aria-hidden="true">切り抜き</div>
+                <div class="product-window">
+                    <div class="window-bar">
+                        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <span class="window-title">KIRINUKI / STUDIO</span>
+                        <span class="window-status"><i></i> ANALYSIS COMPLETE</span>
+                    </div>
+                    <div class="workspace">
+                        <div class="source-panel">
+                            <div class="panel-heading"><span>SOURCE</span><span>64:40</span></div>
+                            <div class="source-video">
+                                <div class="source-grid" aria-hidden="true"></div>
+                                <div class="source-kicker">SPRING OFFICE HOURS</div>
+                                <div class="source-title">Community<br/>Potluck</div>
+                                <div class="speaker-avatar" aria-hidden="true"><span></span></div>
+                                <div class="source-caption">“The interesting part is what happens next...”</div>
+                                <div class="video-play" aria-hidden="true">▶</div>
+                            </div>
+                            <div class="waveform" aria-hidden="true">
+                                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                                <span class="wave-selection"></span>
+                            </div>
+                            <div class="timeline-labels"><span>00:00</span><span>32:20</span><span>64:40</span></div>
+                        </div>
+                        <div class="moments-panel">
+                            <div class="panel-heading"><span>TOP MOMENTS</span><span>08</span></div>
+                            <div class="moment active"><span class="moment-index">01</span><div><b>The first question</b><small>Strong hook · Complete thought</small></div><span class="moment-score">94</span></div>
+                            <div class="moment"><span class="moment-index">02</span><div><b>A better way to learn</b><small>Educational · High energy</small></div><span class="moment-score">88</span></div>
+                            <div class="moment"><span class="moment-index">03</span><div><b>What happens next</b><small>Story arc · Great payoff</small></div><span class="moment-score">84</span></div>
+                            <div class="discovery-note"><span aria-hidden="true">✦</span> Moments ranked, not just random cuts</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="phone-card">
+                    <div class="phone-top"><span>9:41</span><span>•••</span></div>
+                    <div class="phone-content">
+                        <div class="phone-topic">SPRING / COMMUNITY</div>
+                        <div class="phone-face" aria-hidden="true"><span></span></div>
+                        <div class="caption-lines"><span>THE FIRST QUESTION</span><strong>IS NOT FILLER.</strong></div>
+                    </div>
+                    <div class="phone-bottom"><span>00:42</span><i><b></b></i><span>01:00</span></div>
+                </div>
+                <div class="floating-badge badge-score"><span>94</span><div>CLIP SCORE<small>Top moment</small></div></div>
+                <div class="floating-badge badge-format"><span aria-hidden="true">↗</span><div>READY FOR<small>Every platform</small></div></div>
+            </div>
+        </div>
+        <div class="hero-foot page-shell reveal">
+            <span class="mono-label">FROM LONG-FORM TO CAN'T-SKIP</span>
+            <div class="platform-list" aria-label="Supported content platforms"><span>YouTube <b>Shorts</b></span><span>TikTok</span><span>Instagram <b>Reels</b></span><span>LinkedIn</span><span>𝕏</span></div>
+        </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+            <span>FIND THE MOMENT <i>✦</i> FRAME THE STORY <i>✦</i> MAKE IT YOURS <i>✦</i> SHARE IT EVERYWHERE <i>✦</i></span>
+            <span>FIND THE MOMENT <i>✦</i> FRAME THE STORY <i>✦</i> MAKE IT YOURS <i>✦</i> SHARE IT EVERYWHERE <i>✦</i></span>
+        </div>
+    </div>
+
+    <section class="workflow-section section-space" id="workflow">
+        <div class="page-shell">
+            <div class="section-heading reveal">
+                <div><span class="section-index">01 / THE WORKFLOW</span><h2>One link in.<br/><em>A whole feed out.</em></h2></div>
+                <p>Skip the endless scrubbing and repetitive setup. Kirinuki handles the mechanical work, then hands you a focused space for the decisions that matter.</p>
+            </div>
+            <div class="workflow-grid">
+                <article class="workflow-card reveal">
+                    <div class="step-top"><span class="step-number">01</span><span class="step-icon" aria-hidden="true">↗</span></div>
+                    <div class="step-visual link-visual" aria-hidden="true"><span class="youtube-dot">▶</span><div><i></i><i></i></div><b>→</b><span class="mini-mark">切</span></div>
+                    <h3>Bring the story</h3><p>Drop in a YouTube link. Your video is downloaded, transcribed, and prepared for a deep dive.</p>
+                    <span class="step-tag">PASTE. PROCESS. RELAX.</span>
+                </article>
+                <article class="workflow-card featured reveal">
+                    <div class="step-top"><span class="step-number">02</span><span class="step-icon" aria-hidden="true">✦</span></div>
+                    <div class="step-visual discovery-visual" aria-hidden="true"><span class="scan-line"></span><div class="transcript-lines"><i></i><i></i><i></i><i></i><i></i></div><span class="discovery-pill">Hook found · 94</span></div>
+                    <h3>Find what resonates</h3><p>Transcript, scene, audio, and visual signals work together to surface complete, compelling moments.</p>
+                    <span class="step-tag">SIGNAL, NOT NOISE.</span>
+                </article>
+                <article class="workflow-card reveal">
+                    <div class="step-top"><span class="step-number">03</span><span class="step-icon" aria-hidden="true">↗</span></div>
+                    <div class="step-visual finish-visual" aria-hidden="true"><div class="mini-phone"><span></span><b>MAKE IT<br/>YOURS.</b></div><div class="edit-tools"><i>Aa</i><i>⌗</i><i>◫</i></div></div>
+                    <h3>Make the final cut</h3><p>Review the picks, refine captions and framing, then export vertical clips and platform-ready copy.</p>
+                    <span class="step-tag">YOUR TASTE. FINAL SAY.</span>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="product-section section-space" id="product">
+        <div class="page-shell">
+            <div class="section-heading compact reveal">
+                <div><span class="section-index light">02 / INSIDE THE STUDIO</span><h2>Built for the part<br/>only <em>you</em> can do.</h2></div>
+                <p>Powerful where it should be. Simple where it counts. Every tool is designed to get a great idea out of the timeline and into the world.</p>
+            </div>
+            <div class="bento-grid">
+                <article class="bento-card bento-editor reveal">
+                    <div class="bento-copy"><span class="feature-label">THE FINISHING EDITOR</span><h3>A real editor.<br/>Without the learning curve.</h3><p>Trim, split, reorder, and polish every generated clip. Adjust the story without fighting the software.</p></div>
+                    <div class="editor-mockup" aria-hidden="true">
+                        <div class="editor-side"><span></span><span></span><span></span></div>
+                        <div class="editor-main">
+                            <div class="editor-preview"><div class="preview-person"><span></span></div><b>GOOD IDEAS<br/>DESERVE A SECOND LIFE.</b></div>
+                            <div class="editor-tracks"><span class="track-label">V1</span><div class="track-video"><i></i><i></i><i></i><i></i></div><span class="track-label">CC</span><div class="track-caption"><i></i><i></i><i></i></div><span class="playhead"></span></div>
+                        </div>
+                    </div>
+                </article>
+                <article class="bento-card bento-captions reveal">
+                    <span class="feature-label">CAPTIONS WITH CHARACTER</span><h3>Make every word<br/>land.</h3><p>Custom fonts, brand colors, animation, and timing—all under your control.</p>
+                    <div class="kinetic-type" aria-hidden="true"><span>SAY IT</span><span>LIKE YOU</span><strong>MEAN IT.</strong></div>
+                </article>
+                <article class="bento-card bento-framing reveal">
+                    <span class="feature-label">CONTENT-AWARE FRAMING</span><h3>The right thing.<br/>Always in frame.</h3><p>Follow speakers, preserve code, and shape landscape footage for vertical screens.</p>
+                    <div class="framing-art" aria-hidden="true"><div class="wide-frame"><span class="face one"></span><span class="face two"></span><i></i></div><div class="tall-frame"><span class="face"></span><b>IN FOCUS</b></div></div>
+                </article>
+                <article class="bento-card bento-copy-card reveal">
+                    <span class="feature-label">PLATFORM-READY COPY</span><h3>One moment.<br/>Every voice.</h3><p>Titles, captions, hooks, and tags shaped for each destination—not copied and pasted everywhere.</p>
+                    <div class="copy-stack" aria-hidden="true"><div><span>in</span><i></i><i></i></div><div><span>▶</span><i></i><i></i></div><div><span>𝕏</span><i></i><i></i></div></div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="control-section section-space" id="control">
+        <div class="page-shell control-grid">
+            <div class="control-art reveal" aria-hidden="true">
+                <div class="giant-kanji">切</div>
+                <div class="control-stamp">HUMAN<br/>IN THE<br/>LOOP <span>●</span></div>
+                <span class="art-note">AI does the busywork.<br/>You do the believing.</span>
+            </div>
+            <div class="control-copy reveal">
+                <span class="section-index">03 / CREATIVE CONTROL</span>
+                <h2>Less autopilot.<br/><em>More authorship.</em></h2>
+                <p class="control-lede">The best clip isn't just the loudest thirty seconds. It's the moment you would choose. Kirinuki gives you a strong first cut and leaves the judgment with you.</p>
+                <ul class="control-list">
+                    <li><span>01</span><div><h3>Nothing publishes without you</h3><p>Review, approve, reject, or refine every clip before it leaves your studio.</p></div></li>
+                    <li><span>02</span><div><h3>See why a moment made the cut</h3><p>Transparent scores for hook, value, emotion, and shareability make ranking understandable.</p></div></li>
+                    <li><span>03</span><div><h3>Pick up where you left off</h3><p>Resumable processing keeps completed work intact, even when something goes wrong.</p></div></li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="faq-section section-space" id="faq">
+        <div class="page-shell faq-grid">
+            <div class="faq-intro reveal"><span class="section-index">04 / GOOD QUESTIONS</span><h2>A little<br/><em>clarity.</em></h2><p>Everything you need to know before your first cut.</p><a class="text-link dark-link" href="https://github.com/dashaun-ai/kirinuki" target="_blank" rel="noreferrer">Explore the project <span aria-hidden="true">↗</span></a></div>
+            <div class="faq-list reveal">
+                <details open><summary>What kind of videos work best?<span aria-hidden="true"></span></summary><p>Kirinuki is designed for finished long-form recordings: tutorials, technical talks, interviews, office hours, and streams. Content with clear speech and complete thoughts gives the discovery pipeline the strongest signals.</p></details>
+                <details><summary>Does Kirinuki publish automatically?<span aria-hidden="true"></span></summary><p>No. The core workflow pauses for human review. You choose which clips are worth sharing, make any final edits, and stay in control of what gets published.</p></details>
+                <details><summary>Can I edit the clips after they are generated?<span aria-hidden="true"></span></summary><p>Yes. The finishing editor lets you adjust shots, captions, timing, fonts, colors, and landscape framing. Each export stays connected to the exact revision you approved.</p></details>
+                <details><summary>Which platforms can I create for?<span aria-hidden="true"></span></summary><p>Kirinuki produces vertical video and platform-shaped copy for YouTube Shorts, TikTok, Instagram Reels, LinkedIn, and X. You can download your clips and use them wherever your audience lives.</p></details>
+            </div>
+        </div>
+    </section>
+
+    <section class="final-cta">
+        <div class="cta-kanji" aria-hidden="true">切り抜き</div>
+        <div class="page-shell reveal">
+            <span class="section-index">YOUR BACK CATALOG IS A GOLDMINE</span>
+            <h2>Your next great clip<br/>is <em>already recorded.</em></h2>
+            <p>Bring the long story. Leave with the moments that matter.</p>
+            <a class="button button-dark button-large" th:href="@{/studio}">Open your studio <span class="button-arrow" aria-hidden="true">↗</span></a>
+        </div>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <div class="page-shell footer-main">
+        <div><a class="landing-brand footer-brand" th:href="@{/}"><span class="brand-mark" aria-hidden="true"><span>切</span></span><span class="brand-name">kirinuki<span class="brand-period">.</span></span></a><p>Long stories, thoughtfully cut.</p></div>
+        <div class="footer-links"><div><span>EXPLORE</span><a href="#product">Product</a><a href="#workflow">Workflow</a><a href="#faq">FAQ</a></div><div><span>CREATE</span><a th:href="@{/studio}">Open studio</a><a href="https://github.com/dashaun-ai/kirinuki" target="_blank" rel="noreferrer">GitHub ↗</a></div></div>
+    </div>
+    <div class="page-shell footer-bottom"><span>© 2026 KIRINUKI</span><span>切る · 編む · 届ける</span><span>MADE FOR THE MOMENTS THAT MATTER</span></div>
+</footer>
+</body>
+</html>

@@ -13,7 +13,7 @@
 </head>
 <body>
 <header class="rev-top">
-    <a class="crumb" th:href="@{/}">← Library</a>
+    <a class="crumb" th:href="@{/studio}">← Library</a>
     <span class="crumb">/</span>
     <span class="crumb crumb-title" th:text="${video.title}">title</span>
     <span class="crumb">/</span>
@@ -589,7 +589,7 @@
     $("approveVideoBtn").addEventListener("click", async () => {
         try {
             await api("/videos/" + VIDEO_ID + "/review/approve", { method: "POST" });
-            location.href = "/";
+            location.href = "/studio";
         } catch (ignored) {
         }
     });
