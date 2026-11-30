@@ -202,7 +202,7 @@ missing artifact, and re-drives each. Because completed stages skip, a resumed v
 stage that was interrupted. It runs on a virtual thread with its own try/catch — a failure here must
 never take down app startup (an exception escaping a ready-event listener aborts `SpringApplication.run`).
 
-### `pipeline/stage/` — the six stages
+### `pipeline/stage/` — core stage adapters
 
 Each is a thin adapter: it knows which artifact it owns, which status it represents, and which
 collaborator does the real work. They're deliberately dumb — the smarts live in the collaborators.
@@ -211,7 +211,7 @@ collaborator does the real work. They're deliberately dumb — the smarts live i
 |---|---|---|---|---|
 | 1 | `DownloadStage` | DOWNLOADING→UPLOADED | `YtDlpClient` | — |
 | 2 | `MediaPreparationStage` | MEDIA_PREPARATION | `FfmpegClient` | **1** (CPU-bound) |
-| 3 | `TranscriptionStage` | FEATURE_EXTRACTION→WAITING_FOR_FEATURES | `WhisperClient` | **1** (holds the model) |
+| 3 | `TranscriptionStage` | FEATURE_EXTRACTION | `WhisperClient` | **1** (holds the model) |
 | 4 | `CandidateGenerationStage` | CANDIDATE_GENERATION | `CandidateGenerator` | — |
 | 5 | `ScoreCandidatesStage` | AI_ANALYSIS | `CandidateScorer` | **1** (holds the model) |
 | 6 | `RenderClipsStage` | CLIP_RENDERING | `ClipRenderer` | **1** (CPU-bound) |
@@ -304,8 +304,9 @@ Deterministic again. Turns the top-N scored candidates into finished MP4s.
 - **`Clip`** — a record describing one rendered clip in the manifest: index, timing, score, reason, and
   the video/thumbnail filenames.
 - **`SubtitleWriter`** — filters transcript words to a clip's window, rebases their timestamps to
-  clip-relative, groups ~5 words per caption line, and writes an ASS subtitle file. The styling (font,
-  size, bottom margin) comes from the `render` config.
+  clip-relative, groups words into caption lines, and writes an ASS subtitle file. Standard clips use
+  the `render` config; editor projects can override font assets, weight, colors, outline, shadow and
+  background-box styling. Its filter helper supplies uploaded font directories to FFmpeg.
 - **`ClipRenderer`** — for each scored candidate: write its subtitles, call `FfmpegClient.renderVertical`
   to produce the MP4, call `thumbnail` for the JPG, and collect a `Clip` entry. Writes the whole set as
   `clips.json` — the manifest the download endpoints serve.

@@ -72,16 +72,17 @@ Delivery is milestone-based; each milestone is independently useful.
 |---|---|---|---|
 | **M1 — Prove the core** | ✅ done | YouTube URL → yt-dlp download → transcript → candidate moments → AI scoring → deterministic cut → **download** | Validates clip-discovery *quality* before any heavy infrastructure |
 | **M2 — Durability** | ✅ done | Local-storage source of truth + per-stage idempotency/resume | Nothing is lost or recomputed |
-| **M3 — Full analysis** | ◐ partial | All feature extractors (scenes, OCR, audio, visual) + parallel fan-out/in | Richer, better-justified candidate scoring |
+| **M3 — Full analysis** | ✅ done | Transcript, scene, audio and visual extractors + parallel fan-out/in | Richer, better-justified candidate scoring |
 | **M4 — Content & review** | ✅ done | Per-platform content generation + review dashboard (edit/approve/regenerate) | End-to-end creator workflow |
 | **M5 — Accounts & auto-ingest** | ☐ not started | Auth + multi-user + OAuth channel connect with **scheduled polling** of new uploads (YouTube Data API detects → yt-dlp downloads) | Hands-free ingest; multi-user; batch back-catalog |
 | **M6 — Publishing** | ☐ not started | Optional per-platform publishing, one platform at a time | Convenience layer; opt-in |
 | **M7 — Series packaging** *(future)* | ☐ not started | Group clips into ordered, themed release series ("Part 1/2/3") | Ship a narrative sequence, not just loose clips |
 | **M8 — Analytics learning loop** *(future)* | ☐ not started | Pull per-post performance stats → recommend what to make/post next → feed priors back into scoring | The pipeline learns what the audience loves |
 
-**M3 is partial** — scene and audio extraction ship (`SceneExtractionStage`, `AudioExtractionStage`,
-fanned out with transcription on `FEATURE_EXTRACTION`); OCR and visual analysis do not exist yet. They
-are also the prerequisite for content-aware reframing (FR-RENDER-6).
+**M3 is complete** — transcription, scene detection, audio extraction and OpenCV visual analysis fan out
+on `FEATURE_EXTRACTION`. `visual-features.json` tracks speaker regions, screen-share regions and transitions
+over time and feeds scoring, diarization, scene analysis and content-aware reframing. OCR is deliberately
+out of scope; screen/code analysis is deterministic and does not depend on Tesseract.
 
 **M4 has one open gap** — FR-CONTENT-2 asks for platform-*shaped* variants ("X tweet + thread
 suggestion", "YouTube title + description + SEO tags"), but `PlatformVariant` is a single generic

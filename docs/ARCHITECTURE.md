@@ -4,9 +4,8 @@
 > moments, each with per-platform copy, parked for human review. **Publishing is optional** — the core
 > value is clip discovery and quality.
 
-**Status: as-built.** M1, M2 and M4 ship; M3 is partial (scene + audio extraction exist,
-OCR and visual analysis do not); M5 (auth) and M6 (publishing) are not started. Anything below marked
-*(not built)* is design intent, not code.
+**Status: as-built.** M1, M2, M3 and M4 ship; M5 (auth) and M6 (publishing) are not started. OCR is
+deliberately out of scope. Anything below marked *(not built)* is design intent, not code.
 
 Four decisions define the shape:
 
@@ -85,8 +84,8 @@ flowchart TD
 | **OpenTelemetry** (Micrometer → OTLP) | One trace per video; timer metrics per stage and tool | ✅ |
 | **Docker Compose** | Postgres + `grafana/otel-lgtm` for local infra | ✅ |
 | **GitHub Actions** | CI: test → build | ✅ |
-| **OCR service** | Text from slides / code on screen | ☐ M3 |
-| **Visual analysis service** | Faces, gestures, screen-share regions, transitions | ☐ M3 |
+| **OpenCV visual analysis** | Face/speaker regions, mouth motion, screen-share regions, transitions | ✅ |
+| **OCR service** | Text extraction; screen/code analysis uses deterministic visual features instead | Out of scope |
 | **Spring Security** | Authentication, multi-user | ☐ M5 |
 | **YouTube Data API** | Detect new uploads on a connected channel — *detection only*, yt-dlp still downloads (ADR-0004) | ☐ M5 |
 | **Publishing integrations** | YouTube · LinkedIn · TikTok · X · Instagram — OAuth, upload, metadata | ☐ M6 |
@@ -141,8 +140,9 @@ That guard does not survive a restart and does not span instances.
 
 ## Pipeline stages — what each one does and what it emits
 
-Nine stages, plus an optional face-extraction stage that joins the feature-extraction fan-out when
-`kirinuki.pipeline.visual.enabled` is true. Three (or four) share `FEATURE_EXTRACTION` and fan out.
+Four extractors share `FEATURE_EXTRACTION` and fan out. Visual extraction is enabled by default and can
+be disabled with `kirinuki.pipeline.visual.enabled=false`. The orchestrator joins every enabled extractor
+before advancing, and startup recovery skips artifacts already committed.
 
 ```mermaid
 flowchart TD
@@ -151,8 +151,11 @@ flowchart TD
     C --> D1["TranscriptionStage"]
     C --> D2["SceneExtractionStage"]
     C --> D3["AudioExtractionStage"]
-    C --> D4["FaceExtractionStage<br/><i>optional</i>"]
-    D1 & D2 & D3 & D4 --> E["CandidateGenerationStage<br/><i>CANDIDATE_GENERATION</i>"]
+    C --> D4["VisualFeatureExtractionStage"]
+    D1 & D2 & D3 & D4 --> S{"SCENE_ANALYSIS<br/>fan-out"}
+    S --> S1["SceneAnalysisStage"]
+    S --> S2["SpeakerDiarizationStage"]
+    S1 & S2 --> E["CandidateGenerationStage<br/><i>CANDIDATE_GENERATION</i>"]
     E --> F["ScoreCandidatesStage<br/><i>AI_ANALYSIS</i>"]
     F --> G["RenderClipsStage<br/><i>CLIP_RENDERING</i>"]
     G --> H["ContentGenerationStage<br/><i>CONTENT_GENERATION</i>"]
@@ -198,24 +201,26 @@ score, no library.
 
 **Output:** `audio-features.json` → `{silences: [{start, end}]}`.
 
-### 3d. FaceExtractionStage — `FEATURE_EXTRACTION` → `faces.json`
+### 3d. VisualFeatureExtractionStage — `FEATURE_EXTRACTION` → `visual-features.json`
 
-Optional (bean exists only when `visual.enabled`). In-process JavaCV (OpenCV) runs the SSD
-`res10_300x300` face detector (via the `dnn` module — deliberately not `FaceDetectorYN`, which drags in
-`videoio` and its missing OrbbecSDK native) on frames sampled every `visual.sample-interval`, associates
-detections into stable tracks, and records per-sample mouth-region motion. Frames are decoded with the
-same ffmpeg binary used everywhere else (AV1-safe), then downscaled to 640px for detection. Feeds
-*content-aware reframing* (FR-RENDER-6).
+Enabled by default. In-process JavaCV (OpenCV) runs the SSD `res10_300x300` face detector on frames sampled
+every `visual.sample-interval`, associates detections into stable tracks, and records per-sample mouth-region
+motion. `ScreenAnalyzer` independently samples frames on `screen.interval`, detects screen/code-like regions,
+marks whether each frame contains screen-share content, and records pixel changes plus screen-share entry/exit
+transitions. Both use the same ffmpeg binary as the other media stages for AV1-safe frame decoding.
 
-**Output:** `faces.json` → `{frameWidth, frameHeight, tracks:[{id, samples:[{t, cx, cy, width, height, motion}]}]}`
-in source pixels.
+**Output:** `visual-features.json` → `{faces, screen, transitions}`. `faces` contains frame dimensions and
+timestamped tracks in source pixels. `screen.samples` contains `{t, screenRegion, screenShare}` entries;
+`screenChanges` and top-level `transitions` carry timestamps. Scoring, diarization, scene analysis and rendering
+read this artifact through `VisualFeaturesReader`, which falls back to legacy `faces.json` and
+`screen-analysis.json` for existing videos.
 
-> **Only three of five extractors exist.** OCR is M3 and unbuilt. Face detection now exists as the
-> video side of content-aware reframing; OCR is still what full-screen code reframing would need.
+OCR/Tesseract is deliberately out of scope. Screen/code classification uses deterministic edge and motion
+signals rather than extracted text.
 
 ### 4. CandidateGenerationStage — `CANDIDATE_GENERATION` → `candidates.json`
 
-Deterministic, no model. Reads all three feature artifacts, splits the word stream into segments at
+Deterministic, no model. Reads transcript, scene and silence artifacts, splits the word stream into segments at
 silence midpoints and scene cuts, then grows windows from consecutive segments — bounded by
 `candidates.min-duration` (20s) and `max-duration` (60s), capped at `max-candidates` (40). The cap exists because scoring cost is linear in candidates and unbounded input
 means hours of inference.
@@ -266,13 +271,13 @@ rebasing timestamps onto the clip start.
 Centre-cropping alone was tried and rejected: on a screen-share it slices code in half. `render.zoom`
 trades dead space against cropped edges.
 
-**Active-speaker reframing** (`render.framing=active-speaker`, needs `faces.json`) picks the clip's
+**Active-speaker reframing** (`render.framing=active-speaker`, using visual face tracks) picks the clip's
 dominant speaker — for up to four speakers. It gathers every face sample overlapping the clip (across
 all tracks, so track fragmentation is irrelevant), clusters them spatially, and scores each cluster by
 mouth-region motion during the clip's speech. The winning cluster's centroid and face size size the
 crop: `[fg]crop=W:H:X:Y` around the face (sized by `render.reframe.margin` / `aspect`, clamped to the
-frame), scaled to width·zoom, over the blurred backdrop. Deterministic, no per-moment panning; if no
-faces or no `faces.json` it falls back to the default layout.
+frame), scaled to width·zoom, over the blurred backdrop. Deterministic, no per-moment panning; if visual
+extraction is disabled or finds no faces it falls back to the default layout.
 
 **Output:** `clips/clip-{n}.mp4` and `clips/clip-{n}.ass`, plus `clips.json` →
 `List<Clip>` of `{index, start, end, overallScore, reason, video}`.
@@ -316,7 +321,11 @@ The review dashboard links each designed clip to `/videos/{videoId}/clips/{clipI
 Thymeleaf shell and vanilla JavaScript workspace provide a shot list, lightweight source preview,
 contextual inspector and timeline with trimming, splitting, duplication, deletion and drag reordering.
 Caption cues and styling, normalized crops, speaker layouts, uploaded B-roll and audio settings are
-editable without rerendering after every interaction.
+editable without rerendering after every interaction. Caption appearance supports reusable presets,
+uploaded TTF/OTF assets, weight, color, outline, shadow and background-box settings. `FrameComposer`
+provides project-level landscape framing defaults with per-shot overrides: auto, smart crop, blurred
+fill, brand background, split layout, fit and manual crop. Auto preserves code and screen-share footage
+instead of cropping it, and only uses face tracks for reliable speaker crops.
 
 `EditorProjectService` stores a JSON `ProjectDocument` in `clip_project`. Every autosave atomically
 increments its document revision and writes a restorable `project_revision`; stale saves return `409`.
@@ -439,22 +448,21 @@ not installed just delays the same failure.
 ## Known limitations
 
 **Source resolution.** A 720p screen-share cropped to 9:16 yields 405×720 upscaled to 1080×1920. The
-blurred-fill layout is the deterministic fallback; face-based active-speaker reframing exists, but
-cropping to *content* (code, slides, text) still needs the M3 OCR extractor.
+blurred-fill layout is the deterministic fallback; speaker and code-aware cropping exist, but low-resolution
+sources still limit legibility. Screen classification is heuristic and needs real-video quality validation.
 
 **No authentication anywhere** (M5). Every endpoint and the whole dashboard are open.
 
 **Unbounded downloads.** `DownloadStage` carries neither `@ConcurrencyLimit` nor `@Retryable`.
 
-**`@ConcurrencyLimit(1)` is per bean-method**, so the three `FEATURE_EXTRACTION` stages still run
-whisper and two ffmpeg passes simultaneously. It serialises across videos, not within one.
+**`@ConcurrencyLimit(1)` is per bean-method**, so the four `FEATURE_EXTRACTION` stages run whisper and
+multiple ffmpeg passes simultaneously. It serialises across videos, not within one.
 
 ---
 
 ## Open decisions
 
 - **Per-role models** — which local LLM and ASR model; driven by the quality gate and VRAM budget.
-- **OCR and visual libraries** — unbuilt, M3.
 - **Retention policy** — what "done" means for a processed video: keep clips and drop the source? TTL?
 - **Publishing scope** — which platforms first (M6).
 - **Message broker / vector store** — deliberately absent. The artifact-keyed stages already provide

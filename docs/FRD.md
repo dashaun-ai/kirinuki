@@ -79,13 +79,13 @@ Each extractor is independent, publishes its own result, and never communicates 
 |---|---|
 | FR-FEAT-1 | **Transcript** — the ASR service MUST produce a transcript with **word-level timestamps** (required later for boundary snapping and subtitles). |
 | FR-FEAT-2 | **Scenes** — the system MUST produce scene/shot boundaries with timestamps. |
-| FR-FEAT-3 | **OCR** — the system MUST extract on-screen text (slides, code, captions) with timestamps. |
+| FR-FEAT-3 | **Screen content** — the system MUST detect screen/code-like regions and changes with timestamps. OCR text extraction is deliberately out of scope. |
 | FR-FEAT-4 | **Audio features** — the system MUST detect silence, laughter, applause, and excitement markers with timestamps. |
-| FR-FEAT-5 | **Visual features** — the system MUST detect faces, gestures, screen-share, and transitions with timestamps. |
+| FR-FEAT-5 | **Visual features** — the system MUST detect face/speaker regions, mouth motion, screen-share regions, and transitions with timestamps. |
 | FR-FEAT-6 | Each extractor MUST write a self-contained result artifact to local storage; a failure in one MUST NOT fail the others. |
-| FR-FEAT-7 | The workflow MUST proceed only when all required feature artifacts exist. |
+| FR-FEAT-7 | The workflow MUST proceed only when all required feature artifacts exist. Visual extraction is enabled by default and MAY be disabled explicitly. |
 
-**Status after:** `WAITING_FOR_FEATURES` → `CANDIDATE_GENERATION`.
+**Status after:** `FEATURE_EXTRACTION` → `SCENE_ANALYSIS`.
 
 ---
 
@@ -96,7 +96,7 @@ Each extractor is independent, publishes its own result, and never communicates 
 | FR-CAND-1 | Candidate segments MUST be generated **deterministically** — no model call in this stage. |
 | FR-CAND-2 | Candidates MUST be derived from **scene + transcript sentence boundaries** so each is semantically coherent (not arbitrary fixed windows). |
 | FR-CAND-3 | The number of candidates MUST be bounded (tens, not hundreds) to fit the downstream reasoning stage. |
-| FR-CAND-4 | Each candidate MUST carry its start/end plus references to the transcript, scene, OCR, audio, and visual data spanning it. |
+| FR-CAND-4 | Each candidate MUST carry its start/end plus references to the transcript, scene, audio, and visual data spanning it. |
 | FR-CAND-5 | The system MAY apply a cheap heuristic/embedding pre-filter before scoring. |
 
 **Output:** `candidates.json`.
@@ -137,7 +137,7 @@ Each extractor is independent, publishes its own result, and never communicates 
 | FR-RENDER-3 | Rendered clips MUST be written to local storage under the video's key. |
 | FR-RENDER-4 | Rendering MUST be idempotent per `(videoId, clip)` — re-running reproduces the same output without duplication. |
 | FR-RENDER-5 | Thumbnails/cover images are **out of scope**: they are produced by a separate tool, not this pipeline. |
-| FR-RENDER-6 *(future)* | Reframing SHOULD become **content-aware**: detect the region of interest (active code / speaker) and crop-and-zoom it to fill the 9:16 frame, so screen-share content is legible on mobile instead of sitting in a ~35% band inside a blurred fill. The current blur-fill (FR-RENDER-1) is the deterministic fallback; this depends on the M3 visual/OCR extractors. |
+| FR-RENDER-6 | Reframing MUST support **content-aware** regions of interest from visual features: crop active code or speaker regions to improve 9:16 legibility. Blur-fill (FR-RENDER-1) remains the deterministic fallback when visual extraction is disabled or no usable region exists. |
 
 **Status after:** `CLIP_RENDERING` → `CONTENT_GENERATION`.
 

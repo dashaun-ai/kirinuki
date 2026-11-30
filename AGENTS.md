@@ -45,7 +45,7 @@ content, and the review dashboard edits/approves/regenerates them.
 - `PipelineRecovery` re-drives on startup by filtering `PipelineStatus.isResumable()`. Idempotency
   comes from skip-if-artifact-exists inside the orchestrator, not from the recovery scan.
 - Stages in order: `DownloadStage` → `MediaPreparationStage` →
-  (`TranscriptionStage` ∥ `SceneExtractionStage` ∥ `AudioExtractionStage` ∥ `FaceExtractionStage`,
+  (`TranscriptionStage` ∥ `SceneExtractionStage` ∥ `AudioExtractionStage` ∥ `VisualFeatureExtractionStage`,
   all four on `FEATURE_EXTRACTION`) → (`SceneAnalysisStage` ∥ `SpeakerDiarizationStage`,
   both on `SCENE_ANALYSIS`) → `CandidateGenerationStage` →
   `ScoreCandidatesStage` → `RenderClipsStage` →
@@ -55,9 +55,10 @@ content, and the review dashboard edits/approves/regenerates them.
   extension (`audio.part.wav`) because ffmpeg and yt-dlp both derive the container from it.
 - `POST /videos` returns `202` at `DOWNLOADING` in ~3s; the download is a pipeline stage.
   `GET /videos/{id}` carries `lastError`. `POST /videos/{id}/advance` re-drives (409 if not resumable).
+  `DELETE /videos/{id}` removes database records and stored assets after commit (409 while in flight).
   `GET /videos/{id}/{transcript,candidates,scored,clips,content}` and `/clips/{index}` for the MP4.
 - Review API under `/videos/{id}/review`: `GET`, `PUT /{clipIndex}`, `POST /{clipIndex}/{approve,
-  reject,regenerate}`, `POST /approve`. Thymeleaf dashboard at `/` and `/videos/{id}/dashboard`.
+  reject,regenerate}`, `POST /approve`. Thymeleaf landing page at `/`, library at `/studio`, and review dashboard at `/videos/{id}/dashboard`.
 - Scoring: one candidate per LLM call via `ChatClient` (the model stays config, never in Java). The
   model returns sub-scores only; `overallScore` is a weighted sum computed in `CandidateScorer`, so
   ranking is explainable and tunable via `scoring.weights`. Four dimensions — hook, educationalValue,
@@ -67,8 +68,8 @@ content, and the review dashboard edits/approves/regenerates them.
 - Content generation is per clip and must never drop one — a failed call writes a blank `ClipContent`
   carrying the clip's suggested platforms, because `ReviewService` seeds review rows from
   `content.json` and a missing entry makes a rendered clip invisible forever.
-- Migrations: `V1__video.sql`, `V2__video_last_error.sql`, `V3__clip_review.sql`. Later feature tables
-  get their own `V<n>__`.
+- Migrations run from `V1__video.sql` through `V8__video_delete_cascade.sql`. Video deletion cascades
+  through reviews, designed edits, clip projects and project revisions. Later feature tables get `V<n>__`.
 - Observability: stages and external tools are wrapped in Micrometer `Observation`s, so a video is one
   trace (`kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`) with
   timer metrics per stage and tool. Spring AI also emits `gen_ai_*` token and latency metrics.
@@ -108,10 +109,11 @@ gitignored; still prefer `git add -u` plus explicit paths over `git add -A`.
 
 ## Next feature
 
-M4 shipped, so the fork is now M3 vs M5.
+M3 and M4 shipped, so the next step is real-video validation of the complete analysis and editing path.
 
-- **M3 — finish the analysis**: OCR and visual extractors are still missing (scenes and audio are
-  done). This is also the prerequisite for ROI cropping (`FR-RENDER-6`).
+- **M3 — full analysis**: transcript, scenes, audio and visual features fan out on virtual threads.
+  `visual-features.json` contains timestamped face tracks, per-frame screen regions, screen-share state and
+  transitions. OCR/Tesseract is deliberately out of scope; OpenCV is already provided by JavaCV.
 - **M5 — accounts**: auth is the single largest gap between this and anything deployable.
 
 Content uses platform-shaped variants for X, YouTube, LinkedIn and TikTok/Shorts/Reels.
@@ -134,7 +136,9 @@ The original designed-edit plan is read-only input, and each rendered project re
 `EditorExportService` lets publishing use only a ready export matching the current revision; never silently
 publish an older render after newer edits. `active_render_revision` and `EditorRenderRecovery` make interrupted
 jobs retryable while preserving successful exports. Captions must apply to every segment type, and uploaded
-video B-roll must remain playable in the draft preview.
+video B-roll must remain playable in the draft preview. `FrameComposer` owns project-default and per-shot
+landscape framing; code and screen share must not be aggressively cropped. Caption font uploads are editor
+assets (TTF/OTF), resolved by `EditorProjectService` and supplied to FFmpeg by `SubtitleWriter.filter`.
 
 ## Key decisions (see docs/DECISIONS.md)
 
@@ -158,6 +162,6 @@ SPRING_PROFILES_ACTIVE=gpu ./mvnw spring-boot:run   # on the GPU box
 ./mvnw clean verify                                 # 179 unit + 42 integration (needs Docker)
 ```
 
-Dashboard is `/`, health is `/actuator/health`, Grafana is on **`:3001`** (mapped from the container's
+Landing page is `/`, library is `/studio`, health is `/actuator/health`, Grafana is on **`:3001`** (mapped from the container's
 3000). `yt-dlp`, `ffmpeg` and `whisper-ctranslate2` must be on PATH
 (`pipx install yt-dlp whisper-ctranslate2`).

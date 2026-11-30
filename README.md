@@ -17,7 +17,7 @@ Each video moves through nine stages in order:
 3. **Scene extraction** detects visual cuts with ffmpeg
 4. **Audio extraction** detects silence boundaries
 5. **Transcription** runs whisper-ctranslate2 locally
-6. **Face extraction** (optional, in-process JavaCV) locates speakers for active-speaker reframing
+6. **Visual feature extraction** (in-process JavaCV/OpenCV) locates speakers, screen-share regions and transitions
 7. **Candidate generation** finds clip-worthy segments from the transcript
 8. **Scoring** sends each candidate to an LLM for sub-score analysis, then computes a weighted overall score
 9. **Clip rendering** cuts vertical 1080x1920 clips with blurred fill, gradient overlay and subtitles
@@ -68,7 +68,7 @@ The app listens on `localhost:8080`. Health check is at `/actuator/health`.
 
 ### Web dashboard
 
-Open `http://localhost:8080` in your browser. The dashboard lets you:
+Open `http://localhost:8080` for the landing page, or go directly to `http://localhost:8080/studio`. The studio lets you:
 
 * Submit a YouTube URL for processing
 * Track pipeline progress in real time
@@ -84,7 +84,8 @@ plan. The editor includes:
 
 * A source-aware timeline with trim, split, duplicate, delete and drag reordering
 * Shot layouts, speaker selection, zoom and manual crops
-* Caption text/timing, animation, position and sizing controls
+* Auto, smart-crop, blur-fill, brand, split, fit and manual landscape framing with per-shot overrides
+* Caption presets, custom TTF/OTF fonts, colors, outlines, shadows, animation and safe-area controls
 * Image/video B-roll uploads and source/music volume controls
 * Autosave, undo/redo and restorable version history
 * Background rendering with a separate downloadable export per revision
@@ -107,6 +108,9 @@ curl http://localhost:8080/videos/{id}
 
 # Re-drive a stalled pipeline
 curl -X POST http://localhost:8080/videos/{id}/advance
+
+# Delete a video, its database records and all stored artifacts
+curl -X DELETE http://localhost:8080/videos/{id}
 
 # Get artifacts
 curl http://localhost:8080/videos/{id}/transcript
@@ -166,10 +170,10 @@ up to four) you can crop each clip to its dominant speaker:
 kirinuki:
   pipeline:
     visual:
-      enabled: true          # run face extraction (in-process JavaCV + OpenCV dnn SSD)
+      enabled: true          # run visual extraction (in-process JavaCV + OpenCV)
       sample-interval: 5s    # how often to sample frames for face detection
-      min-confidence: 0.6    # YuNet face score threshold
-      min-face-scale: 0.04   # min face width as a fraction of the frame width
+      min-confidence: 0.6    # SSD face score threshold
+      min-face-scale: 0.03   # min face width as a fraction of the frame width
     render:
       framing: active-speaker   # blur-fill (default) or active-speaker
       reframe:
@@ -179,8 +183,9 @@ kirinuki:
         min-height: 480
 ```
 
-Face extraction runs as part of `FEATURE_EXTRACTION`; if it is disabled (or finds no faces) rendering
-falls back to the default blurred-fill layout.
+Visual extraction runs as part of `FEATURE_EXTRACTION` and writes `visual-features.json`. It includes
+timestamped face tracks, per-frame screen regions and screen-share transitions. If it is disabled (or finds
+no faces) rendering falls back to the default blurred-fill layout.
 
 ## Observability
 
@@ -198,7 +203,7 @@ ai.dashaun.kirinuki
   common/          Base exception, ProcessRunner, global error handler
   video/           Entity, repository, service, REST controller
   pipeline/        Orchestrator, status enum, stage interface
-  pipeline/stage/  Nine pipeline stage implementations
+  pipeline/stage/  Pipeline stage implementations
   candidate/       Transcript reader and candidate generation
   scoring/         LLM scoring client and weighted scorer
   render/          Clip renderer, subtitle writer, boundary refiner
