@@ -64,6 +64,14 @@ class DashboardControllerTest {
     }
 
     @Test
+    void delete_should_remove_the_video_and_return_to_the_library() {
+        String result = controller.delete(videoId);
+
+        assertThat(result).isEqualTo("redirect:/studio");
+        verify(videoService).delete(videoId);
+    }
+
+    @Test
     void render_designed_should_call_service_render() {
         String result = controller.renderDesigned(videoId, 2);
 

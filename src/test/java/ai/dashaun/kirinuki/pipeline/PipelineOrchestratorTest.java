@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -69,7 +70,7 @@ class PipelineOrchestratorTest {
         orchestrator(download).advance(video.getId());
 
         assertThat(video.getStatus()).isEqualTo(PipelineStatus.MEDIA_PREPARATION);
-        verify(videoRepository).save(video);
+        verify(videoRepository, atLeastOnce()).save(video);
     }
 
     @Test
@@ -79,6 +80,20 @@ class PipelineOrchestratorTest {
         orchestrator(download).advance(video.getId());
 
         assertThat(video.getLastError()).isNull();
+    }
+
+    @Test
+    void should_persist_the_cleared_error_before_running_a_stage() {
+        PipelineStage download = stage(PipelineStatus.DOWNLOADING, "source.mp4");
+        doAnswer(invocation -> {
+            verify(videoRepository, atLeastOnce()).save(video);
+            assertThat(video.getLastError()).isNull();
+            return null;
+        }).when(download).run(video);
+
+        orchestrator(download).advance(video.getId());
+
+        verify(download).run(video);
     }
 
     @Test
@@ -119,11 +134,13 @@ class PipelineOrchestratorTest {
         video.setStatus(PipelineStatus.FEATURE_EXTRACTION);
         PipelineStage scenes = stage(PipelineStatus.FEATURE_EXTRACTION, "scenes.json");
         PipelineStage audio = stage(PipelineStatus.FEATURE_EXTRACTION, "audio-features.json");
+        PipelineStage visual = stage(PipelineStatus.FEATURE_EXTRACTION, "visual-features.json");
 
-        orchestrator(scenes, audio).advance(video.getId());
+        orchestrator(scenes, audio, visual).advance(video.getId());
 
         verify(scenes).run(video);
         verify(audio).run(video);
+        verify(visual).run(video);
         assertThat(video.getStatus()).isEqualTo(PipelineStatus.SCENE_ANALYSIS);
     }
 
@@ -156,7 +173,7 @@ class PipelineOrchestratorTest {
         orchestrator(download).advance(video.getId());
 
         assertThat(video.getLastError()).isEqualTo("yt-dlp exited with 1");
-        verify(videoRepository).save(video);
+        verify(videoRepository, atLeastOnce()).save(video);
     }
 
     @Test
@@ -200,7 +217,7 @@ class PipelineOrchestratorTest {
         orchestrator(stage(PipelineStatus.DOWNLOADING, "source.mp4")).advance(video.getId());
 
         assertThat(video.getLastError()).isNull();
-        verify(videoRepository).save(video);
+        verify(videoRepository, atLeastOnce()).save(video);
     }
 
     @Test

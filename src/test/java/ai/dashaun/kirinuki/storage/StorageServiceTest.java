@@ -131,6 +131,22 @@ class StorageServiceTest {
     }
 
     @Test
+    void should_delete_all_files_and_directories_for_a_video() throws IOException {
+        Files.writeString(storageService.prepareFor(VIDEO_ID, "source.mp4"), "source");
+        Files.writeString(storageService.prepareFor(VIDEO_ID, "clips/clip-1.mp4"), "clip");
+        Files.writeString(storageService.prepareFor(VIDEO_ID, "editor/assets/music.mp3"), "music");
+
+        storageService.deleteVideo(VIDEO_ID);
+
+        assertThat(storageService.videoDirectory(VIDEO_ID)).doesNotExist();
+    }
+
+    @Test
+    void should_stay_quiet_when_deleting_a_video_without_stored_data() {
+        assertThatCode(() -> storageService.deleteVideo(VIDEO_ID)).doesNotThrowAnyException();
+    }
+
+    @Test
     void should_require_a_non_null_root() {
         KirinukiStorageProperties properties = new KirinukiStorageProperties(null);
 

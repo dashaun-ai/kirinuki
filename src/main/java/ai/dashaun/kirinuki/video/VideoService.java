@@ -9,11 +9,15 @@ import java.util.regex.Pattern;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import ai.dashaun.kirinuki.common.ArtifactNotFoundException;
 import ai.dashaun.kirinuki.common.DuplicateVideoException;
 import ai.dashaun.kirinuki.common.InvalidVideoUrlException;
 import ai.dashaun.kirinuki.common.ReviewNotReadyException;
+import ai.dashaun.kirinuki.common.VideoDeletionInProgressException;
 import ai.dashaun.kirinuki.common.VideoNotFoundException;
 import ai.dashaun.kirinuki.common.VideoNotResumableException;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
@@ -96,6 +100,21 @@ public class VideoService {
         return toResponse(video);
     }
 
+    @Transactional
+    public void delete(UUID videoId) {
+        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        if (pipelineOrchestrator.isInFlight(videoId)) {
+            throw new VideoDeletionInProgressException(videoId);
+        }
+        videoRepository.delete(video);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteStoredData(videoId);
+            }
+        });
+    }
+
     public Path clipPath(UUID videoId, int index) {
         return artifactPath(videoId, "%s/clip-%d.mp4".formatted(Artifacts.CLIP_DIRECTORY, index));
     }
@@ -108,6 +127,14 @@ public class VideoService {
             throw new ArtifactNotFoundException(videoId, artifact);
         }
         return storageService.resolve(videoId.toString(), artifact);
+    }
+
+    private void deleteStoredData(UUID videoId) {
+        try {
+            storageService.deleteVideo(videoId.toString());
+        } catch (RuntimeException exception) {
+            log.warn("Deleted video {} but could not remove all stored data", videoId, exception);
+        }
     }
 
     private String extractYoutubeId(String url) {

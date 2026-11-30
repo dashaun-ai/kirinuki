@@ -103,6 +103,10 @@
                    th:href="@{/videos/{id}/dashboard(id=${video.id})}">Open</a>
                 <a class="btn btn-ghost" th:if="${video.lastError == null and video.status.name() != 'READY_FOR_REVIEW' and video.status.name() != 'READY_TO_PUBLISH' and video.status.name() != 'PUBLISHED'}"
                    th:href="@{/videos/{id}/dashboard(id=${video.id})}">Watch progress</a>
+                <form method="post" th:action="@{/videos/{id}/delete(id=${video.id})}"
+                      onsubmit="return confirm('Delete this video, its clips, edits and all stored data?');">
+                    <button class="btn btn-bad" type="submit">Delete</button>
+                </form>
             </div>
         </article>
     </div>

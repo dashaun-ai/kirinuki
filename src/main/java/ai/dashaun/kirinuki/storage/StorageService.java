@@ -31,6 +31,24 @@ public class StorageService {
         return safeResolve(root, Objects.requireNonNull(videoId, "videoId must not be null"));
     }
 
+    public void deleteVideo(String videoId) {
+        Path directory = videoDirectory(videoId);
+        if (!Files.exists(directory)) {
+            return;
+        }
+        try (var walk = Files.walk(directory)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException exception) {
+                    throw new KirinukiException("Could not delete stored video data at " + path, exception);
+                }
+            });
+        } catch (IOException exception) {
+            throw new KirinukiException("Could not delete stored video data at " + directory, exception);
+        }
+    }
+
     public Path resolve(String videoId, String artifact) {
         return safeResolve(videoDirectory(videoId), Objects.requireNonNull(artifact, "artifact must not be null"));
     }

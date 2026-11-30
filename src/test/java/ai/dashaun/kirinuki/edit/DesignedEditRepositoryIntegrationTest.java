@@ -18,6 +18,9 @@ class DesignedEditRepositoryIntegrationTest extends AbstractIntegrationTest {
     @Test
     void should_persist_and_find_by_video_and_clip_index() {
         UUID videoId = UUID.randomUUID();
+        videoRepository.save(new ai.dashaun.kirinuki.video.Video(videoId, "dQw4w9WgXcQ",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Test", 60, "channel",
+                ai.dashaun.kirinuki.pipeline.PipelineStatus.READY_FOR_REVIEW, Instant.now(), null));
         DesignedEdit edit = new DesignedEdit(UUID.randomUUID(), videoId, 1, DesignedEditStatus.QUEUED, null, null,
                 Instant.now(), Instant.now());
 

@@ -336,7 +336,7 @@ textarea { resize: vertical; }
 .vsub { margin-top: 7px; font-size: 12.8px; }
 .vsub .err-text { color: var(--red); font-family: var(--mono); font-size: 12px; }
 .vrow .pill { justify-self: start; }
-.vrow-actions { display: flex; justify-content: flex-end; }
+.vrow-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
 .progress {
     height: 5px;

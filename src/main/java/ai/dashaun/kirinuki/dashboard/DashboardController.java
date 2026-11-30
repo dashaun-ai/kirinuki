@@ -78,6 +78,12 @@ public class DashboardController {
         return "dashboard";
     }
 
+    @PostMapping("/videos/{videoId}/delete")
+    public String delete(@PathVariable UUID videoId) {
+        videoService.delete(videoId);
+        return "redirect:/studio";
+    }
+
     @PostMapping("/videos/{videoId}/dashboard/retry")
     public String retry(@PathVariable UUID videoId) {
         videoService.advance(videoId);

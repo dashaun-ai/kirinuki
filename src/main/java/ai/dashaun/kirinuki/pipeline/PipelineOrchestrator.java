@@ -39,6 +39,10 @@ public class PipelineOrchestrator {
         this.stagesByStatus = stages.stream().collect(Collectors.groupingBy(PipelineStage::status));
     }
 
+    public boolean isInFlight(UUID videoId) {
+        return inFlight.contains(videoId);
+    }
+
     public void startAsync(UUID videoId) {
         if (!inFlight.add(videoId)) {
             log.info("Pipeline already running for video {}", videoId);
@@ -69,14 +73,10 @@ public class PipelineOrchestrator {
         try {
             Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
             video.setLastError(null);
-            boolean ranAnyStage = false;
+            videoRepository.save(video);
             for (List<PipelineStage> stages = stagesByStatus.get(video.getStatus()); stages != null;
                     stages = stagesByStatus.get(video.getStatus())) {
                 runStages(stages, video);
-                ranAnyStage = true;
-            }
-            if (!ranAnyStage) {
-                videoRepository.save(video);
             }
             log.info("Pipeline paused at {} for video {}", video.getStatus(), videoId);
         } catch (RuntimeException exception) {
