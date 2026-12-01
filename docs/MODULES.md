@@ -284,16 +284,19 @@ get here.
   virality), suggested platforms, and a one-line reason. Note: **no overall score** —
   the model doesn't compute that. Has a `clamped()` method that pins every sub-score to 0–10, so a model
   returning `250` can't corrupt the ranking.
-- **`CandidateScoreClient`** — the actual LLM call. Builds a `ChatClient` with the few-shot system
-  prompt and the temperature from config, and `@Retryable`-scores one candidate, returning a typed
-  `CandidateScore` via `.entity()`. The retry lives here (a separate bean) so the AOP proxy applies.
+- **`CandidateScoreClient`** — the LLM calls. Builds a `ChatClient` with the few-shot system
+  prompt and the temperature from config, `@Retryable`-scores one candidate with explicit feature availability
+  and units, and comparatively reranks the independent shortlist. Structured output goes through `.entity()`;
+  retries live here (a separate bean) so the AOP proxy applies.
 - **`ScoredCandidate`** — pairs a `Candidate` with its `CandidateScore` and the computed `overallScore`.
 - **`CandidateScorer`** — the orchestration: score every candidate (isolating failures so one bad
   candidate doesn't sink the batch), compute each `overallScore` as a **weighted sum** of the sub-scores
   (weights from config), **drop anything below the configurable `scoring.min-score` floor** (default 0,
-  set to 50 in the profiles), **dedup** overlapping windows (>50% overlap → keep the higher score), sort,
-  and keep the top N. The floor means a weak video yields a few strong clips instead of a padded top-N;
-  the dedup is what stops the short/long pairs from filling the output with the same moment twice.
+  set to 50 in the profiles), **dedup** overlapping windows (>50% overlap → keep the higher score), and
+  comparatively rerank at most 2N distinct candidates before keeping N. Invalid reranks fall back to weighted
+  order. `score-audit.json` retains every independent score for calibration, while `scored.json` remains the
+  rendering manifest. The floor means a weak video can yield fewer clips; dedup stops short/long pairs from
+  filling the output with the same moment twice.
 
 ---
 

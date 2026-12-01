@@ -210,7 +210,7 @@ marks whether each frame contains screen-share content, and records pixel change
 transitions. Both use the same ffmpeg binary as the other media stages for AV1-safe frame decoding.
 
 **Output:** `visual-features.json` → `{faces, screen, transitions}`. `faces` contains frame dimensions and
-timestamped tracks in source pixels. `screen.samples` contains `{t, screenRegion, screenShare}` entries;
+timestamped tracks in source pixels. `screen.samples` contains `{t, screenRegion, screenShare, code}` entries;
 `screenChanges` and top-level `transitions` carry timestamps. Scoring, diarization, scene analysis and rendering
 read this artifact through `VisualFeaturesReader`, which falls back to legacy `faces.json` and
 `screen-analysis.json` for existing videos.
@@ -221,18 +221,22 @@ signals rather than extracted text.
 ### 4. CandidateGenerationStage — `CANDIDATE_GENERATION` → `candidates.json`
 
 Deterministic, no model. Reads transcript, scene and silence artifacts, splits the word stream into segments at
-silence midpoints and scene cuts, then grows windows from consecutive segments — bounded by
-`candidates.min-duration` (20s) and `max-duration` (60s), capped at `max-candidates` (40). The cap exists because scoring cost is linear in candidates and unbounded input
-means hours of inference.
+reliable silence midpoints and scene cuts, then grows overlapping windows from every valid segment start —
+bounded by `candidates.min-duration` (20s) and `max-duration` (60s). Silence intervals containing transcribed
+speech are ignored. If groups exceed `max-candidates` (40), timeline buckets retain the group with the best
+local opening, concreteness and ending signals from each bucket. The cap exists because scoring cost is linear
+in candidates and unbounded input means hours of inference.
 
 **Output:** `candidates.json` → `List<Candidate>` of
 `{id, start, end, firstWordIndex, lastWordIndex, text}`.
 
-### 5. ScoreCandidatesStage — `AI_ANALYSIS` → `scored.json`
+### 5. ScoreCandidatesStage — `AI_ANALYSIS` → `scored.json` + `score-audit.json`
 
-**One LLM call per candidate** via `ChatClient.entity(CandidateScore.class)`, at
+**One independent LLM call per candidate** via `ChatClient.entity(CandidateScore.class)`, at
 `scoring.temperature: 0.0` so runs are comparable. The system prompt carries a 1–10 calibration scale
 and three few-shot examples (weak / solid / strong) — without them a small model rates everything 5.
+Feature availability distinguishes missing analysis from measured zeroes; feature units are explicit, and
+code presence comes from samples inside the candidate window.
 
 The model returns **sub-scores only**; it never returns an overall score. `CandidateScorer` clamps each
 to 0–10, then computes:
@@ -242,12 +246,14 @@ weighted     = 3·hook + 2·educationalValue + 1·emotion + 3·virality      (ma
 overallScore = round(100 · weighted / (10 · total))                      → 0 … 100
 ```
 
-Ranking therefore stays explainable and retunable in config without re-prompting. Candidates below
-`min-score` are dropped, then overlapping windows sharing more than 50% of the shorter one are deduped,
-then the top `top-clips` (8) survive. A failed call skips that one candidate; every candidate failing
-throws.
+Weighted scoring therefore stays explainable and retunable in config without re-prompting. Candidates below
+`min-score` are dropped, overlapping windows sharing more than 50% of the shorter one are deduped, and at
+most `2 · top-clips` enter one comparative rerank call. The reranker compares complete transcripts and returns
+candidate ids in publication order; invalid or failed responses fall back to weighted order. The first
+`top-clips` (8) survive. A failed independent call skips that one candidate; every candidate failing throws.
 
-**Output:** `scored.json` → `List<ScoredCandidate>` of `{candidate, score, overallScore}`, ranked.
+**Output:** `scored.json` → final reranked `List<ScoredCandidate>` for rendering. `score-audit.json` contains
+every successfully scored candidate in weighted order, including filtered and overlapping candidates.
 
 ### 6. RenderClipsStage — `CLIP_RENDERING` → `clips.json` + `clips/`
 
@@ -392,7 +398,8 @@ Rooted at `kirinuki.storage.root`, one directory per video. Artifact names are t
 ├── scenes.json             # SceneExtractionStage  — List<Double>, cut timestamps
 ├── audio-features.json     # AudioExtractionStage  — {silences:[{start,end}]}
 ├── candidates.json         # CandidateGenerationStage — List<Candidate>
-├── scored.json             # ScoreCandidatesStage  — List<ScoredCandidate>, ranked
+├── scored.json             # ScoreCandidatesStage  — final comparative ranking
+├── score-audit.json        # ScoreCandidatesStage  — every independent weighted score
 ├── clips.json              # RenderClipsStage      — List<Clip>
 ├── content.json            # ContentGenerationStage — List<ClipContent>
 └── clips/

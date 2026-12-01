@@ -129,12 +129,13 @@ public class ScreenAnalyzer {
             if (region != null) {
                 regions.add(region);
             }
-            samples.add(new ScreenSample(timestamps.get(index), region, isScreenShare(frame, region)));
+            boolean code = region != null && hasCodeLikeContent(List.of(frame), region);
+            samples.add(new ScreenSample(timestamps.get(index), region, isScreenShare(frame, region), code));
         }
         ScreenRegion region = aggregate(regions);
         List<Double> changes = region != null ? detectChanges(frames, region, timestamps) : List.of();
         changes = addScreenShareTransitions(changes, samples);
-        boolean hasCode = region != null && hasCodeLikeContent(frames, region);
+        boolean hasCode = samples.stream().anyMatch(ScreenSample::code);
         return new ScreenAnalysis(region, changes, hasCode, samples);
     }
 

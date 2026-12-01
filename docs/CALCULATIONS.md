@@ -17,49 +17,60 @@ Turns a flat word list into a handful of time windows worth scoring.
 No maths — a word ends a sentence if it ends in `.`, `?`, or `!`. Sentences are the atomic unit so a
 clip never starts or ends mid-word.
 
-### 1.2 Windowing into groups
+### 1.2 Overlapping windows into groups
 Config: `min = 20s`, `max = 60s` (`candidates.min/maxDuration`).
 
-Walking the sentence list from `start`:
+For every segment index `start` that still has at least `min` remaining:
 ```
 shortEnd = first sentence where  sentence.end − start.start ≥ min      (first window ≥ 20s)
 longEnd  = last  sentence where  sentence.end − start.start ≤ max      (largest window ≤ 60s)
-next group starts at longEnd + 1                                       (groups never overlap)
+emit group(start, shortEnd, longEnd), then advance start by one segment
 ```
 Each group emits a **short** window (just past 20s) and a **long** window (as much as fits under 60s).
 Two lengths so the ranker can later prefer the tighter or the more complete framing of the same moment.
+Windows may overlap, so a strong opening is not discarded merely because it sits inside an earlier window.
+Silence intervals containing transcribed word midpoints are ignored as boundaries.
 
-**Why necessary:** short-form platforms want 20–60s. The min/max are the hard product constraint; the
-walk is the simplest way to honour it on sentence boundaries.
+**Why necessary:** short-form platforms want 20–60s. Starting at every valid sentence gives the scorer
+access to clean openings and complete setup/payoff sequences instead of arbitrary block boundaries.
 
-### 1.3 Thinning to a budget (`thinEvenly`)
+### 1.3 Timeline-balanced shortlisting (`shortlist`)
 Config: `maxCandidates = 40`.
 ```
 groupLimit = max(1, maxCandidates / 2)          = 20      (÷2 because each group emits up to 2 windows)
 step       = groups.size() / groupLimit
-keep groups[ floor(index · step) ]  for index = 0 … groupLimit−1
+bucket i   = groups[floor(i · step) … floor((i + 1) · step))
+keep the group with the highest local boundary quality in each bucket
 ```
-Evenly samples groups across the video timeline so coverage is spread, not clustered at the start.
+Local quality is deterministic and cheap: it rewards complete endings, early questions, numbers and concrete
+explanation markers, and penalizes filler openings and continuation-word endings. Ties keep the earlier group.
+It only chooses which windows reach the model; it does not assign a publication score.
 
-**Why necessary:** this is pure **cost control**. 40 candidates ≈ 40 scoring calls ≈ 40 minutes on this
-box. Without the cap, a long video would be hours of inference. The `÷2` keeps the *scored* count at the
-budget, not double it.
+**Why necessary:** this is pure **cost control**, while avoiding the old first-window-in-bucket choice.
+40 candidates ≈ 40 independent scoring calls plus at most one comparative rerank. Without the cap, a long
+video would be hours of inference. Timeline buckets preserve video-wide coverage.
 
 ---
 
 ## 2. Scoring (`CandidateScorer`, `CandidateScore`)
 
-The model returns four sub-scores; we compute the ranking. The model **never** returns an overall score —
-that is ours, so ranking stays explainable and tunable.
+The model returns four sub-scores; we compute the weighted scores. The model **never** returns an overall
+score — that is ours, so scoring stays explainable and tunable.
 
-### 2.1 Clamp sub-scores
+### 2.1 Feature availability and candidate windows
+Visual, audio and speaker features carry independent availability flags. Missing artifacts are unavailable,
+not measured zeroes, and the prompt tells the model not to penalize them. A silence ratio above 0.95 on a
+candidate with a transcript is marked unreliable. Code detection is stored per screen sample and matched to
+the candidate window rather than copied from the video-wide flag. The prompt defines every feature's units.
+
+### 2.2 Clamp sub-scores
 ```
 clamp(v) = max(0, min(10, v))          each of hook / educationalValue / emotion / virality
 ```
 **Why necessary:** the LLM occasionally returns 11 or −1. Clamping keeps every dimension in the promised
 0–10 range so the weighted sum can't blow past 100.
 
-### 2.2 Weighted overall score
+### 2.3 Weighted overall score
 Config weights: `hook 3, educationalValue 2, emotion 1, virality 3` → `total = 9`.
 ```
 weighted     = 3·hook + 2·edu + 1·emo + 3·vir                   (max = 10 · total = 90)
@@ -75,7 +86,7 @@ it used to.
 weights (not baked into the prompt) means you change ranking priorities in config, and the number stays a
 clean 0–100. Minimal and correct.
 
-### 2.3 Overlap de-duplication
+### 2.4 Overlap de-duplication
 Const: `MAX_OVERLAP = 0.5`.
 ```
 shared  = min(a.end, b.end) − max(a.start, b.start)      (seconds of intersection)
@@ -90,15 +101,23 @@ nested pair. Intersection-over-shorter catches nesting correctly.
 **Why necessary:** without it you'd ship two near-identical clips of the same 30 seconds. It's the cleanup
 that makes the two-window strategy safe.
 
-### 2.4 Ranking
+### 2.5 Independent shortlist and comparative rerank
 Config: `minScore = 0`, `topClips = 8`.
 ```
 drop anything with overallScore < minScore
 sort by overallScore descending
-walk the list, keep a candidate only if it doesn't overlap (§2.3) one already kept
-stop at topClips
+keep only candidates that do not overlap (§2.4) an already retained candidate
+shortlist at most 2 · topClips
+ask the model to compare transcripts and return every shortlisted id, best first
+keep the first topClips from that comparative order
 ```
-Greedy highest-score-first with overlap rejection — the standard way to get the top-N *distinct* moments.
+A missing, malformed, duplicate-containing or failed rerank response falls back to weighted order. Comparative
+reranking changes selection order, not the displayed weighted scores.
+
+### 2.6 Full score audit
+`score-audit.json` contains every successfully scored candidate in weighted order, including candidates below
+the floor, overlapping duplicates and candidates outside the final top N. `scored.json` remains the final
+reranked rendering manifest, so existing review, rendering and editing consumers are unchanged.
 
 ---
 
@@ -163,15 +182,15 @@ centisecond-precision. All of it is required by the format; nothing extra.
 | Calculation | Verdict |
 |---|---|
 | Sentence windowing (§1.2) | **Necessary** — the 20–60s product constraint, minimally expressed. |
-| `thinEvenly` budget cap (§1.3) | **Necessary** — the only thing standing between us and hours of inference. |
-| Clamp (§2.1) | **Necessary** — one-liner guarding against a misbehaving model. |
-| Weighted 0–100 score (§2.2) | **Necessary & well-judged** — tunable priorities on a stable scale; not baked into the prompt. |
-| Overlap dedup (§2.3) | **Necessary, but coupled** — exists mainly to clean up the two-window strategy below. |
-| Greedy top-N ranking (§2.4) | **Necessary** — standard, minimal. |
+| Timeline-balanced `shortlist` (§1.3) | **Necessary** — the only thing standing between us and hours of inference. |
+| Clamp (§2.2) | **Necessary** — one-liner guarding against a misbehaving model. |
+| Weighted 0–100 score (§2.3) | **Necessary & well-judged** — tunable priorities on a stable scale; not baked into the prompt. |
+| Overlap dedup (§2.4) | **Necessary, but coupled** — exists mainly to clean up the two-window strategy below. |
+| Comparative top-N rerank (§2.5) | **Necessary** — compares complete moments after cheap deterministic filtering; safe weighted fallback. |
 | Padding + gap-clamp (§3.1) | **Necessary & minimal** — clean soft-ish cuts, no bleed. |
 | Frame geometry (§3.3) | **Necessary** — forced by the 720p source and the H.264 even-dimension rule. |
 | Subtitle timing (§3.4) | **Necessary** — all required by the ASS format. |
-| **Short + long dual windows (§1.2)** | **⚠️ Questionable** — doubles the *most expensive* operation (scoring) to try two framings of one moment, and §2.3 then throws one away. On a CPU box that's real minutes for a marginal ranking gain. Worth measuring: does the long window ever actually win over its short twin? If rarely, generate one window per group and the dedup mostly disappears too. |
+| **Short + long dual windows (§1.2)** | **⚠️ Questionable** — doubles the *most expensive* operation (scoring) to try two framings of one moment, and §2.4 then throws one away. On a CPU box that's real minutes for a marginal ranking gain. Worth measuring: does the long window ever actually win over its short twin? If rarely, generate one window per group and the dedup mostly disappears too. |
 | **Silence snapping (§3.2)** | **⚠️ Doesn't earn its keep** — proven on real clips: it only helps the 2 of 5 boundaries that sit at a genuine pause; where the speaker talks through the cut there's no silence to snap to, and at −30 dB it snapped to −27 dB soft-speech and reintroduced caption bleed. The right layer for "cut at a pause" is candidate *selection*, not render-time nudging. Recommend revert. |
 | **`media.frameInterval` (config)** | **☠️ Dead** — declared, defaulted to `10s`, referenced nowhere since thumbnail generation was dropped. Delete it. |
 

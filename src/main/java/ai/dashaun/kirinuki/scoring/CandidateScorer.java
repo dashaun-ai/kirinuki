@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -71,20 +72,24 @@ public class CandidateScorer {
         for (int index = 0; index < candidates.size(); index++) {
             log.info("Scoring candidate {}/{}", index + 1, candidates.size());
             Candidate candidate = candidates.get(index);
-            CandidateFeatures features = featureExtractor.extract(candidate, faces, screen, audio, speakers, sceneCuts);
+            CandidateFeatures features = featureExtractor.extract(candidate, faces, screen, audio, speakers, sceneCuts,
+                    Files.exists(visualFeaturesFile), Files.exists(audioFeaturesFile), Files.exists(speakerSegmentsFile));
             scoreOne(candidate, features, videoTitle).ifPresent(scored::add);
         }
         if (scored.isEmpty() && !candidates.isEmpty()) {
             throw new KirinukiException("Every candidate failed scoring; the model is likely unavailable");
         }
 
-        List<ScoredCandidate> ranked = rank(scored);
+        List<ScoredCandidate> ranked = rank(scored, videoTitle);
         log.info("Scored {} of {} candidates, kept top {} distinct moments", scored.size(), candidates.size(),
                 ranked.size());
         write(ranked, target);
+        write(scored.stream()
+                .sorted(Comparator.comparingInt(ScoredCandidate::overallScore).reversed())
+                .toList(), target.resolveSibling(Artifacts.SCORE_AUDIT));
     }
 
-    private List<ScoredCandidate> rank(List<ScoredCandidate> scored) {
+    private List<ScoredCandidate> rank(List<ScoredCandidate> scored, String videoTitle) {
         List<ScoredCandidate> byScore = scored.stream()
                 .filter(candidate -> candidate.overallScore() >= properties.scoring().minScore())
                 .sorted(Comparator.comparingInt(ScoredCandidate::overallScore).reversed())
@@ -96,16 +101,41 @@ public class CandidateScorer {
                             properties.scoring().minScore()));
         }
 
-        List<ScoredCandidate> kept = new ArrayList<>();
+        List<ScoredCandidate> distinct = new ArrayList<>();
         for (ScoredCandidate candidate : byScore) {
-            if (kept.size() == properties.scoring().topClips()) {
-                break;
-            }
-            if (kept.stream().noneMatch(existing -> overlaps(existing, candidate))) {
-                kept.add(candidate);
+            if (distinct.stream().noneMatch(existing -> overlaps(existing, candidate))) {
+                distinct.add(candidate);
             }
         }
-        return kept;
+        List<ScoredCandidate> shortlist = distinct.stream()
+                .limit(properties.scoring().topClips() * 2L)
+                .toList();
+        return rerank(shortlist, videoTitle).stream()
+                .limit(properties.scoring().topClips())
+                .toList();
+    }
+
+    private List<ScoredCandidate> rerank(List<ScoredCandidate> shortlist, String videoTitle) {
+        if (shortlist.size() < 2) {
+            return shortlist;
+        }
+        try {
+            List<Integer> order = scoreClient.rerank(shortlist, videoTitle);
+            HashSet<Integer> expected = new HashSet<>(shortlist.stream().map(item -> item.candidate().id()).toList());
+            if (order == null || order.size() != shortlist.size() || !new HashSet<>(order).equals(expected)) {
+                log.warn("Comparative ranking returned an invalid candidate order; using weighted scores");
+                return shortlist;
+            }
+            return order.stream()
+                    .map(id -> shortlist.stream()
+                            .filter(item -> item.candidate().id() == id)
+                            .findFirst()
+                            .orElseThrow())
+                    .toList();
+        } catch (RuntimeException exception) {
+            log.warn("Comparative ranking failed; using weighted scores: {}", exception.getMessage());
+            return shortlist;
+        }
     }
 
     private boolean overlaps(ScoredCandidate first, ScoredCandidate second) {

@@ -10,13 +10,22 @@ import ai.dashaun.kirinuki.media.Silence;
 import ai.dashaun.kirinuki.vision.FaceSample;
 import ai.dashaun.kirinuki.vision.FaceTracks;
 import ai.dashaun.kirinuki.vision.ScreenAnalysis;
+import ai.dashaun.kirinuki.vision.ScreenSample;
 import ai.dashaun.kirinuki.vision.SpeakerSegments;
 
 @Component
 public class CandidateFeatureExtractor {
 
+    private static final double MAX_RELIABLE_SILENCE_RATIO = 0.95;
+
     public CandidateFeatures extract(Candidate candidate, FaceTracks faces, ScreenAnalysis screen, AudioFeatures audio,
             SpeakerSegments speakers, List<Double> sceneCuts) {
+        return extract(candidate, faces, screen, audio, speakers, sceneCuts, true, true, true);
+    }
+
+    public CandidateFeatures extract(Candidate candidate, FaceTracks faces, ScreenAnalysis screen, AudioFeatures audio,
+            SpeakerSegments speakers, List<Double> sceneCuts, boolean visualAvailable, boolean audioAvailable,
+            boolean speakersAvailable) {
         List<FaceSample> samples = faces.tracks().stream()
                 .flatMap(track -> track.samples().stream())
                 .filter(sample -> inWindow(sample.t(), candidate))
@@ -25,15 +34,21 @@ public class CandidateFeatureExtractor {
                 .filter(track -> track.samples().stream().anyMatch(sample -> inWindow(sample.t(), candidate)))
                 .count();
         double motion = samples.stream().mapToDouble(FaceSample::motion).average().orElse(0.0);
+        boolean codeOnScreen = screen.samples().stream()
+                .filter(sample -> inWindow(sample.t(), candidate))
+                .anyMatch(ScreenSample::code);
         int sceneChanges = (int) screen.screenChanges().stream().filter(change -> inWindow(change, candidate)).count()
                 + (int) sceneCuts.stream().filter(cut -> inWindow(cut, candidate)).count();
         double silenceRatio = silenceRatio(candidate, audio.silences());
+        boolean reliableAudio = audioAvailable
+                && (silenceRatio < MAX_RELIABLE_SILENCE_RATIO || candidate.text().isBlank());
         int speakerCount = (int) speakers.segments().stream()
                 .filter(segment -> segment.end() >= candidate.start() && segment.start() <= candidate.end())
                 .map(segment -> segment.speakerId())
                 .distinct()
                 .count();
-        return new CandidateFeatures(faceCount, motion, screen.hasCode(), sceneChanges, silenceRatio, speakerCount);
+        return new CandidateFeatures(faceCount, motion, codeOnScreen, sceneChanges, silenceRatio, speakerCount,
+                visualAvailable, reliableAudio, speakersAvailable);
     }
 
     private boolean inWindow(double timestamp, Candidate candidate) {

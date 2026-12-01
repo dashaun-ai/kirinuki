@@ -59,12 +59,15 @@ content, and the review dashboard edits/approves/regenerates them.
   `GET /videos/{id}/{transcript,candidates,scored,clips,content}` and `/clips/{index}` for the MP4.
 - Review API under `/videos/{id}/review`: `GET`, `PUT /{clipIndex}`, `POST /{clipIndex}/{approve,
   reject,regenerate}`, `POST /approve`. Thymeleaf landing page at `/`, library at `/studio`, and review dashboard at `/videos/{id}/dashboard`.
-- Scoring: one candidate per LLM call via `ChatClient` (the model stays config, never in Java). The
-  model returns sub-scores only; `overallScore` is a weighted sum computed in `CandidateScorer`, so
-  ranking is explainable and tunable via `scoring.weights`. Four dimensions — hook, educationalValue,
-  emotion, virality. Per-candidate face, motion, code, scene-change, silence and speaker-count features
-  enrich the prompt when their artifacts exist; missing artifacts fall back to empty features. Visual
-  interest informs those scores but is not a separate structured-output dimension.
+- Candidates use overlapping sentence windows, ignore speech-contaminated silence boundaries, and shortlist
+  the best local opening/completeness signals inside timeline buckets. Scoring makes one independent call per
+  candidate via `ChatClient` (the model stays config, never in Java). The model returns sub-scores only;
+  `overallScore` is a weighted sum computed in `CandidateScorer`, so scoring stays explainable and tunable via
+  `scoring.weights`. Four dimensions — hook, educationalValue, emotion, virality. Per-candidate face, motion,
+  code, scene-change, silence and speaker-count features carry availability flags and units; missing analysis
+  is unavailable rather than measured zero, unreliable silence is ignored, and code is matched to timestamped
+  screen samples. At most `2 · top-clips` distinct candidates enter one comparative rerank, with weighted-order
+  fallback. `score-audit.json` retains every independent score; `scored.json` remains the rendering manifest.
 - Content generation is per clip and must never drop one — a failed call writes a blank `ClipContent`
   carrying the clip's suggested platforms, because `ReviewService` seeds review rows from
   `content.json` and a missing entry makes a rendered clip invisible forever.

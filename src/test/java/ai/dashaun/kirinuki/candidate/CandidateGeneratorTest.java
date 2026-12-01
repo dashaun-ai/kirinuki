@@ -32,18 +32,16 @@ class CandidateGeneratorTest {
     Path directory;
 
     @Test
-    void should_emit_a_short_and_a_long_window_for_each_group() throws IOException {
+    void should_emit_short_and_long_windows_starting_at_each_valid_segment() throws IOException {
         List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
 
-        assertThat(candidates)
+        assertThat(candidates).hasSize(17);
+        assertThat(candidates.subList(0, 2))
                 .extracting(Candidate::start, Candidate::end)
-                .containsExactly(
-                        tuple(0.0, 2.0),
-                        tuple(0.0, 5.0),
-                        tuple(5.0, 7.0),
-                        tuple(5.0, 10.0));
+                .containsExactly(tuple(0.0, 2.0), tuple(0.0, 5.0));
+        assertThat(candidates).extracting(Candidate::start).contains(1.0, 8.0);
     }
 
     @Test
@@ -52,7 +50,8 @@ class CandidateGeneratorTest {
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
 
-        assertThat(candidates).extracting(Candidate::id).containsExactly(0, 1, 2, 3);
+        assertThat(candidates).extracting(Candidate::id)
+                .containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
     }
 
     @Test
@@ -73,7 +72,7 @@ class CandidateGeneratorTest {
 
         assertThat(candidates)
                 .extracting(Candidate::start, Candidate::end)
-                .containsExactly(tuple(0.0, 2.0), tuple(2.0, 4.0));
+                .containsExactly(tuple(0.0, 2.0), tuple(1.0, 3.0), tuple(2.0, 4.0));
     }
 
     @Test
@@ -95,6 +94,15 @@ class CandidateGeneratorTest {
     }
 
     @Test
+    void should_ignore_a_silence_that_contains_transcribed_speech() throws IOException {
+        List<Candidate> candidates = generate(unpunctuated(4), List.of(new Silence(0.0, 4.0)), List.of(), Map.of(
+                "kirinuki.pipeline.candidates.min-duration", "1s",
+                "kirinuki.pipeline.candidates.max-duration", "2s"));
+
+        assertThat(candidates).extracting(Candidate::text).containsExactly("a b c d");
+    }
+
+    @Test
     void should_split_on_a_scene_cut_when_the_words_never_end_a_sentence() throws IOException {
         List<Candidate> candidates = generate(unpunctuated(4), List.of(), List.of(2.2), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "1s",
@@ -113,23 +121,37 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    void should_thin_the_groups_evenly_when_they_exceed_the_candidate_limit() throws IOException {
+    void should_choose_the_best_local_group_from_each_timeline_bucket() throws IOException {
         List<Candidate> candidates = generate(sentences(20), List.of(), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s",
                 "kirinuki.pipeline.candidates.max-candidates", 4));
 
-        assertThat(candidates).extracting(Candidate::start).containsExactly(0.0, 0.0, 10.0, 10.0);
+        assertThat(candidates).extracting(Candidate::start).containsExactly(0.0, 0.0, 9.0, 9.0);
+    }
+
+    @Test
+    void should_prefer_a_clear_question_over_a_filler_opening_in_the_same_bucket() throws IOException {
+        List<Word> words = sentences(20);
+        words.set(0, new Word(" and.", 0, 1));
+        words.set(1, new Word(" Why?", 1, 2));
+
+        List<Candidate> candidates = generate(words, List.of(), List.of(), Map.of(
+                "kirinuki.pipeline.candidates.min-duration", "2s",
+                "kirinuki.pipeline.candidates.max-duration", "5s",
+                "kirinuki.pipeline.candidates.max-candidates", 4));
+
+        assertThat(candidates).extracting(Candidate::start).containsExactly(1.0, 1.0, 9.0, 9.0);
     }
 
     @Test
     void should_keep_every_group_when_they_fit_inside_the_candidate_limit() throws IOException {
-        List<Candidate> candidates = generate(sentences(20), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s",
                 "kirinuki.pipeline.candidates.max-candidates", 40));
 
-        assertThat(candidates).extracting(Candidate::start).containsExactly(0.0, 0.0, 5.0, 5.0, 10.0, 10.0, 15.0, 15.0);
+        assertThat(candidates).hasSize(17);
     }
 
     @Test
@@ -143,7 +165,7 @@ class CandidateGeneratorTest {
         generator.generate(transcript, directory.resolve("absent-scenes.json"),
                 directory.resolve("absent-audio.json"), target);
 
-        assertThat(readCandidates(target)).hasSize(4);
+        assertThat(readCandidates(target)).hasSize(17);
     }
 
     @Test

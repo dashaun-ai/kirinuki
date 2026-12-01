@@ -13,6 +13,7 @@ import ai.dashaun.kirinuki.vision.FaceSample;
 import ai.dashaun.kirinuki.vision.FaceTrack;
 import ai.dashaun.kirinuki.vision.FaceTracks;
 import ai.dashaun.kirinuki.vision.ScreenAnalysis;
+import ai.dashaun.kirinuki.vision.ScreenSample;
 import ai.dashaun.kirinuki.vision.SpeakerSegment;
 import ai.dashaun.kirinuki.vision.SpeakerSegments;
 
@@ -27,7 +28,8 @@ class CandidateFeatureExtractorTest {
                 new FaceTrack(1, List.of(sample(9.0, 0.9), sample(12.0, 0.2), sample(16.0, 0.4))),
                 new FaceTrack(2, List.of(sample(14.0, 0.6))),
                 new FaceTrack(3, List.of(sample(21.0, 0.8)))));
-        ScreenAnalysis screen = new ScreenAnalysis(null, List.of(9.0, 11.0, 18.0, 21.0), true);
+        ScreenAnalysis screen = new ScreenAnalysis(null, List.of(9.0, 11.0, 18.0, 21.0), true,
+                List.of(new ScreenSample(9.0, null, true, true), new ScreenSample(12.0, null, true, true)));
         AudioFeatures audio = new AudioFeatures(List.of(
                 new Silence(8.0, 11.0), new Silence(14.0, 16.0), new Silence(19.0, 22.0)));
         SpeakerSegments speakers = new SpeakerSegments(List.of(
@@ -45,12 +47,16 @@ class CandidateFeatureExtractorTest {
         assertThat(features.sceneChanges()).isEqualTo(5);
         assertThat(features.silenceRatio()).isEqualTo(0.4);
         assertThat(features.speakerCount()).isEqualTo(3);
+        assertThat(features.visualAvailable()).isTrue();
+        assertThat(features.audioAvailable()).isTrue();
+        assertThat(features.speakersAvailable()).isTrue();
     }
 
     @Test
-    void should_return_empty_features_for_empty_inputs() {
+    void should_return_empty_features_for_unavailable_inputs() {
         CandidateFeatures features = extractor.extract(candidate(10.0, 20.0), FaceTracks.empty(),
-                ScreenAnalysis.empty(), new AudioFeatures(List.of()), SpeakerSegments.empty(), List.of());
+                ScreenAnalysis.empty(), new AudioFeatures(List.of()), SpeakerSegments.empty(), List.of(),
+                false, false, false);
 
         assertThat(features).isEqualTo(CandidateFeatures.empty());
     }
@@ -62,6 +68,27 @@ class CandidateFeatureExtractorTest {
                 SpeakerSegments.empty(), List.of());
 
         assertThat(features.silenceRatio()).isEqualTo(1.0);
+    }
+
+    @Test
+    void should_mark_silence_unreliable_when_it_covers_a_transcribed_candidate() {
+        CandidateFeatures features = extractor.extract(candidate(10.0, 20.0), FaceTracks.empty(),
+                ScreenAnalysis.empty(), new AudioFeatures(List.of(new Silence(0.0, 30.0))),
+                SpeakerSegments.empty(), List.of());
+
+        assertThat(features.silenceRatio()).isEqualTo(1.0);
+        assertThat(features.audioAvailable()).isFalse();
+    }
+
+    @Test
+    void should_not_use_code_detected_outside_the_candidate_window() {
+        ScreenAnalysis screen = new ScreenAnalysis(null, List.of(), true,
+                List.of(new ScreenSample(9.0, null, true, true), new ScreenSample(12.0, null, true, false)));
+
+        CandidateFeatures features = extractor.extract(candidate(10.0, 20.0), FaceTracks.empty(), screen,
+                new AudioFeatures(List.of()), SpeakerSegments.empty(), List.of());
+
+        assertThat(features.codeOnScreen()).isFalse();
     }
 
     private Candidate candidate(double start, double end) {

@@ -110,7 +110,7 @@ Each extractor is independent, publishes its own result, and never communicates 
 | FR-SCORE-1 | The LLM reasoning service MUST evaluate each candidate and return a **structured** result: hook, educational value, emotion, virality, suggested platforms, and a short reason. The model MUST NOT return an overall score — that is computed from configured weights so ranking stays explainable and tunable. |
 | FR-SCORE-2 | Structured output MUST be schema-validated; an invalid response MUST cause the activity to fail and retry, never propagate malformed data. |
 | FR-SCORE-3 | Candidates MUST be scored **one per call**, so a malformed or slow response affects one candidate rather than a batch. |
-| FR-SCORE-4 | The system MUST rank candidates by overall score and keep a configurable **top N** (default 8). |
+| FR-SCORE-4 | The system MUST shortlist distinct candidates by overall score, comparatively rerank at most 2N complete transcripts, and keep a configurable **top N** (default 8). An invalid or failed comparative call MUST fall back to weighted order without changing the displayed sub-scores or overall scores. Every independent score MUST be retained in `score-audit.json` for calibration. |
 | FR-SCORE-5 | The system MUST drop candidates whose overall score is below a configurable **minimum floor** (`scoring.min-score`, default 0 = disabled; 50 in the shipped profiles) before the top-N cut, so a weak source yields a few strong clips instead of a padded list. |
 
 **Status after:** `AI_ANALYSIS` → `CLIP_RENDERING`.

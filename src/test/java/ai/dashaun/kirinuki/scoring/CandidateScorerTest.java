@@ -234,7 +234,8 @@ class CandidateScorerTest {
         writeArtifact(Artifacts.VISUAL_FEATURES, new ai.dashaun.kirinuki.vision.VisualFeatures(
                 new FaceTracks(100, 100,
                         List.of(new FaceTrack(1, List.of(new FaceSample(12.0, 1.0, 1.0, 10.0, 10.0, 0.5))))),
-                new ScreenAnalysis(null, List.of(11.0), true)));
+                new ScreenAnalysis(null, List.of(11.0), true,
+                        List.of(new ai.dashaun.kirinuki.vision.ScreenSample(12.0, null, true, true)))));
         writeArtifact(Artifacts.AUDIO_FEATURES, new AudioFeatures(List.of(new Silence(10.0, 12.5))));
         writeArtifact(Artifacts.SPEAKER_SEGMENTS, new SpeakerSegments(List.of(new SpeakerSegment(10.0, 20.0, 3, 1.0))));
         writeArtifact(Artifacts.SCENES, List.of(15.0));
@@ -254,6 +255,36 @@ class CandidateScorerTest {
                 .isThrownBy(() -> scorer.score(directory.resolve("absent.json"), directory.resolve("scored.json"),
                         VIDEO_TITLE))
                 .withMessageContaining("Could not read candidates");
+    }
+
+    @Test
+    void should_use_comparative_order_and_audit_every_weighted_score() throws IOException {
+        Candidate weaker = candidate(0, 0.0, 30.0);
+        Candidate stronger = candidate(1, 100.0, 130.0);
+        when(scoreClient.score(weaker, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
+        when(scoreClient.score(stronger, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
+        when(scoreClient.rerank(any(), eq(VIDEO_TITLE))).thenReturn(List.of(0, 1));
+
+        List<ScoredCandidate> scored = score(List.of(weaker, stronger), Map.of());
+
+        assertThat(scored).extracting(ScoredCandidate::candidate).containsExactly(weaker, stronger);
+        List<ScoredCandidate> audit = objectMapper.readValue(
+                Files.readString(directory.resolve(Artifacts.SCORE_AUDIT)), new TypeReference<List<ScoredCandidate>>() {
+                });
+        assertThat(audit).extracting(ScoredCandidate::candidate).containsExactly(stronger, weaker);
+    }
+
+    @Test
+    void should_use_weighted_order_when_comparative_ranking_is_invalid() throws IOException {
+        Candidate weaker = candidate(0, 0.0, 30.0);
+        Candidate stronger = candidate(1, 100.0, 130.0);
+        when(scoreClient.score(weaker, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(3, 3, 3, 3));
+        when(scoreClient.score(stronger, CandidateFeatures.empty(), VIDEO_TITLE)).thenReturn(score(9, 9, 9, 9));
+        when(scoreClient.rerank(any(), eq(VIDEO_TITLE))).thenReturn(List.of(0, 0));
+
+        List<ScoredCandidate> scored = score(List.of(weaker, stronger), Map.of());
+
+        assertThat(scored).extracting(ScoredCandidate::candidate).containsExactly(stronger, weaker);
     }
 
     private List<ScoredCandidate> score(List<Candidate> candidates, Map<String, Object> configuration)
