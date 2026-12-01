@@ -805,9 +805,15 @@
         }
     }
 
-    function switchTab(name) {
+    function switchTab(name, focus = false) {
         state.activeTab = name;
-        document.querySelectorAll("[data-tab]").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+        document.querySelectorAll("[data-tab]").forEach(button => {
+            const active = button.dataset.tab === name;
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-selected", String(active));
+            button.tabIndex = active ? 0 : -1;
+            if (active && focus) button.focus();
+        });
         ["design", "captions", "audio", "assets"].forEach(tab => { $(tab + "Tab").hidden = tab !== name; });
     }
 
@@ -1126,9 +1132,19 @@
         $("timelineZoom").addEventListener("input", event => { state.zoom = Number(event.target.value); renderTimeline(); });
         $("assetInput").addEventListener("change", event => uploadAsset(event.target.files[0]));
 
-        document.querySelector(".inspector-tabs").addEventListener("click", event => {
+        const inspectorTabs = document.querySelector(".inspector-tabs");
+        inspectorTabs.addEventListener("click", event => {
             const button = event.target.closest("[data-tab]");
             if (button) switchTab(button.dataset.tab);
+        });
+        inspectorTabs.addEventListener("keydown", event => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const tabs = [...inspectorTabs.querySelectorAll("[data-tab]")];
+            const current = tabs.findIndex(tab => tab.dataset.tab === state.activeTab);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+                : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+            switchTab(tabs[next].dataset.tab, true);
         });
 
         $("shotList").addEventListener("click", event => {
@@ -1255,7 +1271,7 @@
                 $("historyBtn").focus();
                 return;
             }
-            if (event.target.matches("input,textarea,select") || event.target.isContentEditable) return;
+            if (event.target.matches("input,textarea,select,button,a") || event.target.isContentEditable) return;
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
                 event.preventDefault();
                 if (event.shiftKey) redo(); else undo();

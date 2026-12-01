@@ -6,7 +6,7 @@
     <title th:text="'Edit clip ' + ${clipIndex} + ' — ' + ${video.title}">Editor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" th:href="@{/css/app.css}"/>
     <link rel="stylesheet" th:href="@{/css/editor.css}"/>
     <script th:src="@{/js/theme.js}" defer></script>
@@ -17,7 +17,7 @@
 <header class="editor-header">
     <div class="editor-header-left">
         <a class="editor-back" th:href="@{/videos/{id}/dashboard(id=${video.id})}" aria-label="Back to review">←</a>
-        <span class="editor-brand">切り抜き</span>
+        <span class="editor-brand" aria-label="Kirinuki"><i aria-hidden="true">切</i><span>kirinuki.</span></span>
         <span class="editor-header-divider"></span>
         <div class="editor-title-wrap">
             <strong th:text="'Clip ' + ${clipIndex}">Clip 1</strong>
@@ -30,7 +30,7 @@
         <button class="editor-text-button" id="historyBtn">History</button>
     </div>
     <div class="editor-header-right">
-        <span class="save-status" id="saveStatus"><span class="save-dot"></span>Loading</span>
+        <span class="save-status" id="saveStatus" role="status" aria-live="polite"><span class="save-dot"></span>Loading</span>
         <button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
         <a class="btn btn-ghost btn-sm" id="exportBtn" hidden download>Download export</a>
         <button class="btn btn-primary btn-sm render-button" id="renderBtn">Render video</button>
@@ -90,17 +90,17 @@
         </section>
 
         <aside class="editor-inspector">
-            <div class="inspector-tabs" role="tablist">
-                <button class="active" data-tab="design" role="tab">Design</button>
-                <button data-tab="captions" role="tab">Captions</button>
-                <button data-tab="audio" role="tab">Audio</button>
-                <button data-tab="assets" role="tab">Assets</button>
+            <div class="inspector-tabs" role="tablist" aria-label="Clip settings">
+                <button class="active" id="designTabButton" data-tab="design" role="tab" aria-selected="true" aria-controls="designTab">Design</button>
+                <button id="captionsTabButton" data-tab="captions" role="tab" aria-selected="false" aria-controls="captionsTab" tabindex="-1">Captions</button>
+                <button id="audioTabButton" data-tab="audio" role="tab" aria-selected="false" aria-controls="audioTab" tabindex="-1">Audio</button>
+                <button id="assetsTabButton" data-tab="assets" role="tab" aria-selected="false" aria-controls="assetsTab" tabindex="-1">Assets</button>
             </div>
             <div class="inspector-content">
-                <section id="designTab" class="inspector-tab"></section>
-                <section id="captionsTab" class="inspector-tab" hidden></section>
-                <section id="audioTab" class="inspector-tab" hidden></section>
-                <section id="assetsTab" class="inspector-tab" hidden>
+                <section id="designTab" class="inspector-tab" role="tabpanel" aria-labelledby="designTabButton"></section>
+                <section id="captionsTab" class="inspector-tab" role="tabpanel" aria-labelledby="captionsTabButton" hidden></section>
+                <section id="audioTab" class="inspector-tab" role="tabpanel" aria-labelledby="audioTabButton" hidden></section>
+                <section id="assetsTab" class="inspector-tab" role="tabpanel" aria-labelledby="assetsTabButton" hidden>
                     <div class="inspector-section-head"><div><span class="editor-eyebrow">Library</span><h3>Project assets</h3></div></div>
                     <label class="asset-upload" for="assetInput">
                         <span>↑</span><strong>Upload media or fonts</strong><small>Images, video, audio, TTF or OTF · media up to 500 MB</small>
@@ -147,14 +147,14 @@
 </main>
 
 <div class="history-backdrop" id="historyBackdrop" hidden>
-    <aside class="history-drawer">
-        <div class="history-head"><div><span class="editor-eyebrow">Project</span><h2>Version history</h2></div><button id="closeHistoryBtn">×</button></div>
+    <aside class="history-drawer" role="dialog" aria-labelledby="historyTitle">
+        <div class="history-head"><div><span class="editor-eyebrow">Project</span><h2 id="historyTitle">Version history</h2></div><button id="closeHistoryBtn" aria-label="Close version history">×</button></div>
         <p>Restore any saved version. Your current version remains available as a new revision.</p>
         <div id="historyList" class="history-list"></div>
     </aside>
 </div>
 
-<div class="editor-toast" id="editorToast" hidden></div>
+<div class="editor-toast" id="editorToast" role="status" aria-live="polite" hidden></div>
 <script th:inline="javascript">
     window.KIRINUKI_EDITOR = { videoId: [[${video.id}]], clipIndex: [[${clipIndex}]] };
 </script>

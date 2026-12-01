@@ -6,7 +6,7 @@
     <title th:text="'Review — ' + ${video.title}">Review</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" th:href="@{/css/app.css}"/>
     <script th:src="@{/js/theme.js}" defer></script>
     <script>document.documentElement.dataset.theme = localStorage.getItem("kirinuki-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
@@ -73,13 +73,13 @@
     </aside>
 </main>
 
-<div class="transcript-bar" id="transcriptBar" hidden>
-    <span>☰</span>
+<button class="transcript-bar" id="transcriptBar" type="button" aria-expanded="false" aria-controls="transcriptPanel" hidden>
+    <span aria-hidden="true">☰</span>
     <span class="grow" id="transcriptLabel">Transcript</span>
     <kbd>T</kbd>
-    <span id="transcriptChevron">›</span>
-</div>
-<div class="transcript-panel" id="transcriptPanel" hidden></div>
+    <span id="transcriptChevron" aria-hidden="true">›</span>
+</button>
+<div class="transcript-panel" id="transcriptPanel" role="region" aria-label="Clip transcript" hidden></div>
 
 <div class="toast" id="conflictToast" hidden>
     <div class="t-eyebrow">409 CONFLICT</div>
@@ -150,14 +150,15 @@
     function renderList() {
         $("clipCount").textContent = String(state.clips.length);
         $("clipList").innerHTML = state.clips.map((c, i) => `
-            <button class="clip-item ${i === state.selected ? "selected" : ""}" data-i="${i}">
-                <div class="clip-thumb">切</div>
+            <button class="clip-item ${i === state.selected ? "selected" : ""}" data-i="${i}"
+                    aria-pressed="${i === state.selected}" aria-label="Clip ${c.clipIndex}, ${c.status.toLowerCase()}, score ${c.overallScore}">
+                <div class="clip-thumb" aria-hidden="true">切</div>
                 <div class="clip-item-main">
                     <div class="clip-item-name">Clip ${c.clipIndex}</div>
                     <div class="clip-item-meta">${c.status.toLowerCase()}</div>
                     <span class="score-chip ${scoreClass(c.overallScore)}">${c.overallScore}</span>
                 </div>
-                <div class="clip-item-state ${c.status === "APPROVED" ? "ok" : c.status === "REJECTED" ? "no" : "pending"}">
+                <div class="clip-item-state ${c.status === "APPROVED" ? "ok" : c.status === "REJECTED" ? "no" : "pending"}" aria-hidden="true">
                     ${c.status === "APPROVED" ? "✓" : c.status === "REJECTED" ? "✕" : "◐"}
                 </div>
             </button>`).join("");
@@ -455,6 +456,10 @@
         state.editing = false;
         state.activePlatform = 0;
         renderAll();
+        if (window.matchMedia("(max-width: 1120px)").matches) {
+            const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+            document.querySelector(".clip-item.selected")?.scrollIntoView({ behavior, block: "nearest", inline: "center" });
+        }
     }
 
     async function load(keepSelection) {
@@ -600,12 +605,13 @@
     const toggleTranscript = () => {
         state.transcriptOpen = !state.transcriptOpen;
         $("transcriptPanel").hidden = !state.transcriptOpen;
+        $("transcriptBar").setAttribute("aria-expanded", String(state.transcriptOpen));
         $("transcriptChevron").textContent = state.transcriptOpen ? "⌄" : "›";
     };
     $("transcriptBar").addEventListener("click", toggleTranscript);
 
     document.addEventListener("keydown", e => {
-        if (e.repeat || e.target.matches("input, textarea, select")) return;
+        if (e.repeat || e.target.matches("input, textarea, select, button, a") || e.target.isContentEditable) return;
         const key = e.key.toLowerCase();
         if (key === "a") decide("approve");
         else if (key === "r") decide("reject");

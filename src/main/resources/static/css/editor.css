@@ -298,3 +298,195 @@
     .editor-alert { align-items: flex-start; padding: 9px 12px; }
     .editor-toast { width: max-content; max-width: calc(100% - 24px); text-align: center; }
 }
+
+.editor-header {
+    height: 64px;
+    padding: 0 20px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 2px 10px rgba(23, 23, 20, .025);
+}
+.editor-back { width: 34px; height: 34px; border-radius: 7px; transition: color .18s, border-color .18s, transform .18s; }
+.editor-back:hover { color: var(--accent); border-color: var(--accent); transform: translateX(-2px); }
+.editor-brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--sans); }
+.editor-brand i {
+    display: grid;
+    place-items: center;
+    width: 29px;
+    height: 29px;
+    border-radius: 4px 9px 4px 4px;
+    background: var(--accent);
+    color: white;
+    font-family: var(--mincho);
+    font-size: 17px;
+    font-style: normal;
+    transform: rotate(-3deg);
+}
+.editor-brand > span { font-size: 17px; font-weight: 700; letter-spacing: -.055em; }
+.editor-title-wrap strong { font-size: 13px; font-weight: 600; }
+.editor-title-wrap span { margin-top: 2px; font-size: 10px; }
+.editor-icon-button, .editor-text-button { border-radius: 6px; transition: color .18s, border-color .18s, background .18s; }
+.editor-icon-button:not(:disabled):hover, .editor-text-button:hover { color: var(--accent); border-color: var(--accent); background: var(--tint-accent); }
+.save-status { font-size: 10px; }
+.save-dot { box-shadow: 0 0 0 3px var(--tint-green); }
+.render-button { min-height: 35px; padding-inline: 15px; }
+.editor-workspace { height: calc(100vh - 64px); grid-template-rows: minmax(320px, 1fr) 250px; }
+.editor-upper { grid-template-columns: 240px minmax(340px, 1fr) 330px; }
+.editor-shots-panel, .editor-inspector { background: var(--surface); }
+.editor-panel-heading { padding: 20px 17px 14px; }
+.editor-panel-heading h2 { font-size: 20px; letter-spacing: -.04em; }
+.editor-eyebrow { color: var(--accent); font-size: 8px; }
+.editor-count { background: var(--tint-accent); color: var(--accent); }
+.editor-add-row { gap: 6px; padding: 0 13px 13px; }
+.editor-add-row button, .timeline-tools button { border-radius: 6px; transition: color .18s, border-color .18s, background .18s; }
+.editor-add-row button:hover, .timeline-tools button:hover { background: var(--tint-accent); }
+.editor-shot-list { padding-inline: 9px; }
+.editor-shot-item { padding: 10px 8px; border-radius: 8px; transition: background .18s, border-color .18s, transform .18s; }
+.editor-shot-item:hover { transform: translateX(2px); }
+.editor-shot-item.selected { background: var(--tint-accent); }
+.shot-number { border-radius: 6px; }
+.editor-shot-item.selected .shot-number { box-shadow: 0 4px 10px rgba(240, 90, 54, .16); }
+.shot-list-copy strong { font-size: 11px; }
+.editor-panel-foot { font-size: 8px; }
+.editor-preview-column { background: radial-gradient(circle at 50% 25%, #2c2e26, #11120f 70%); }
+.preview-heading { height: 43px; padding-inline: 18px; border-bottom-color: #303229; font: 400 9px var(--mono); letter-spacing: .04em; }
+.preview-mode-dot { background: #d9ed91; box-shadow: 0 0 0 4px rgba(217, 237, 145, .08); }
+.preview-stage-wrap { padding: 18px; }
+.preview-stage { border: 1px solid #34372e; border-radius: 9px; box-shadow: 0 24px 60px rgba(0,0,0,.48); }
+.preview-controls { height: 48px; border-top-color: #303229; }
+.preview-control { transition: background .18s, color .18s, transform .18s; }
+.preview-control:hover { color: white; transform: scale(1.05); }
+.preview-play { background: #d9ed91; color: #171714; }
+.inspector-tabs { height: 46px; padding-inline: 7px; }
+.inspector-tabs button { position: relative; font-size: 10px; transition: color .18s, background .18s; }
+.inspector-tabs button:hover { color: var(--ink); background: var(--tint-neutral); }
+.inspector-tabs button.active { color: var(--accent); }
+.inspector-tab { padding: 20px 16px 30px; }
+.inspector-section-head h3 { font-size: 16px; letter-spacing: -.025em; }
+.inspector-group { padding: 17px 0; }
+.inspector-group-title { font-size: 8px; }
+.editor-field label, .editor-field > span { font-size: 10px; }
+.editor-field input, .editor-field textarea, .editor-field select { border-radius: 6px; }
+.caption-item { border-radius: 8px; box-shadow: var(--shadow-sm); }
+.caption-item.active { background: var(--tint-accent); }
+.small-action { border-radius: 6px; }
+.asset-upload { border-radius: 9px; background: var(--paper); transition: border-color .18s, background .18s; }
+.asset-upload:hover { background: var(--tint-accent); }
+.asset-card { border-radius: 8px; }
+.editor-timeline-panel { box-shadow: 0 -5px 20px rgba(23, 23, 20, .035); }
+.timeline-toolbar { height: 47px; padding-inline: 17px; }
+.timeline-tools button { padding: 6px 10px; }
+.timeline-scroll { background: var(--paper); }
+.timeline-canvas { height: 148px; }
+.timeline-shot { border-radius: 5px; box-shadow: inset 0 1px rgba(255,255,255,.15); transition: filter .18s, transform .18s; }
+.timeline-shot:hover { filter: brightness(1.07); transform: translateY(-1px); }
+.timeline-shot.SOURCE { background: #9bac91; border-color: #6f815f; }
+.timeline-shot.selected { outline-color: var(--accent); box-shadow: 0 4px 12px rgba(240,90,54,.18); }
+.timeline-playhead { background: var(--accent); }
+.timeline-playhead::before { border-top-color: var(--accent); }
+.timeline-footer { height: 29px; }
+.history-backdrop { background: rgba(12,13,11,.48); backdrop-filter: blur(4px); }
+.history-drawer { width: min(410px, 100%); padding: 25px; }
+.history-head h2 { font-size: 23px; letter-spacing: -.04em; }
+.history-item { padding: 16px 0; }
+.editor-toast { border-radius: 8px; box-shadow: 0 15px 40px rgba(0,0,0,.25); }
+
+@media (max-width: 1150px) {
+    .editor-upper { grid-template-columns: 195px minmax(300px, 1fr) 295px; }
+}
+
+@media (max-width: 850px) {
+    .editor-header { height: auto; min-height: 64px; }
+    .editor-workspace { height: auto; }
+    .editor-upper { grid-template-columns: 150px minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+    .editor-upper { display: flex; }
+    .editor-brand > span { display: none; }
+    .editor-timeline-panel { height: 278px; }
+}
+
+@media (max-width: 850px) {
+    .editor-header { position: sticky; top: 0; }
+    .editor-header-right { flex-wrap: wrap; }
+    .editor-icon-button, .editor-text-button { min-height: 38px; }
+    .editor-icon-button { min-width: 38px; }
+    .editor-preview-column { min-height: 500px; }
+    .inspector-tabs { position: sticky; top: 0; z-index: 5; background: var(--surface); }
+    .inspector-tabs button { min-height: 44px; }
+    .timeline-tools button { min-height: 36px; }
+}
+
+@media (max-width: 600px) {
+    .editor-header { padding: 10px 12px; gap: 9px; }
+    .editor-header-left { gap: 8px; }
+    .editor-brand { display: inline-flex; }
+    .editor-back { width: 40px; height: 40px; }
+    .editor-brand i { width: 31px; height: 31px; }
+    .editor-title-wrap strong { font-size: 12px; }
+    .editor-title-wrap span { max-width: 135px; font-size: 9px; }
+    .editor-history-actions { gap: 6px; }
+    .editor-header-right { gap: 7px; }
+    .editor-header-right .btn { min-height: 42px; }
+    .editor-shots-panel { max-height: none; }
+    .editor-panel-heading { padding: 16px 15px 11px; }
+    .editor-panel-heading h2 { font-size: 18px; }
+    .editor-add-row { padding: 0 12px 11px; }
+    .editor-add-row button { min-height: 38px; font-size: 11px; }
+    .editor-shot-list { display: flex; gap: 7px; overflow-x: auto; padding: 2px 12px 13px; scroll-snap-type: x proximity; }
+    .editor-shot-item { flex: 0 0 174px; width: 174px; min-height: 60px; margin: 0; scroll-snap-align: start; }
+    .editor-shot-item:hover { transform: translateY(-2px); }
+    .editor-panel-foot { display: none; }
+    .editor-preview-column { min-height: 460px; }
+    .preview-heading { height: 42px; padding-inline: 13px; }
+    .preview-stage-wrap { padding: 12px; }
+    .preview-stage { max-height: 350px; }
+    .preview-controls { height: 52px; gap: 5px; padding-inline: 8px; }
+    .preview-control { width: 40px; height: 40px; }
+    .preview-note { display: none; }
+    .preview-time { margin-left: 4px; }
+    .inspector-tabs { height: 50px; padding-inline: 3px; }
+    .inspector-tabs button { min-height: 48px; font-size: 11px; }
+    .inspector-tab { padding: 20px 16px 32px; }
+    .inspector-group { padding: 18px 0; }
+    .editor-field { margin-bottom: 14px; }
+    .editor-field label, .editor-field > span { font-size: 11px; }
+    .editor-field input, .editor-field textarea, .editor-field select,
+    .caption-item input, .caption-item textarea { min-height: 42px; font-size: 16px; }
+    .editor-field input[type="color"] { height: 44px; }
+    .editor-field input[type="range"] { min-height: 32px; }
+    .editor-check { min-height: 36px; font-size: 12px; }
+    .editor-check input { width: 18px; height: 18px; }
+    .small-action { min-height: 40px; padding: 8px 12px; font-size: 11px; }
+    .asset-upload { padding: 20px 14px; }
+    .asset-upload strong { font-size: 12px; }
+    .asset-upload small { font-size: 10px; text-align: center; }
+    .asset-card-name { font-size: 9px; }
+    .asset-card button { min-height: 34px; font-size: 10px; }
+    .timeline-toolbar { gap: 10px; padding: 10px 12px; }
+    .timeline-tools { gap: 6px; margin-inline: -2px; scroll-snap-type: x proximity; }
+    .timeline-tools button { min-height: 40px; padding: 8px 12px; font-size: 11px; scroll-snap-align: start; }
+    .timeline-tool-divider { height: 24px; }
+    .timeline-zoom { min-height: 32px; font-size: 10px; }
+    .timeline-zoom input { min-height: 30px; }
+    .timeline-canvas { height: 140px; }
+    .timeline-footer { height: 31px; }
+    .history-drawer { width: 100%; padding: 22px 18px; }
+    .history-head button { width: 42px; height: 42px; }
+    .history-item { gap: 12px; }
+    .history-item button { min-height: 38px; padding-inline: 12px; }
+    .editor-toast { bottom: 16px; font-size: 12px; }
+}
+
+@media (max-width: 370px) {
+    .editor-title-wrap span { max-width: 100px; }
+    .editor-history-actions .editor-icon-button { min-width: 36px; }
+    .editor-header-right .btn { font-size: 11px; padding-inline: 10px; }
+    .preview-time { font-size: 8px; }
+}
+
+@media (max-height: 600px) and (min-width: 601px) and (max-width: 950px) {
+    .editor-preview-column { min-height: 400px; }
+    .preview-stage { max-height: 290px; }
+}

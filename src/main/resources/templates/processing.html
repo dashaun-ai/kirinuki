@@ -6,19 +6,21 @@
     <title th:text="'Processing — ' + ${video.title}">Processing</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" th:href="@{/css/app.css}"/>
     <script th:src="@{/js/theme.js}" defer></script>
     <script>document.documentElement.dataset.theme = localStorage.getItem("kirinuki-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
 </head>
-<body>
+<body class="processing-body">
 <header class="topbar">
     <div class="topbar-inner">
-        <a class="brand" th:href="@{/}">
-            <span class="kanji">切り抜き</span>
-            <span class="wordmark">KIRINUKI</span>
+        <a class="brand" th:href="@{/}" aria-label="Kirinuki home">
+            <span class="brand-mark" aria-hidden="true">切</span>
+            <span class="brand-name">kirinuki<span>.</span></span>
         </a>
+        <span class="studio-nav-current">Processing</span>
         <div class="topbar-right">
+            <a class="about-link" th:href="@{/studio}">Back to studio</a>
             <button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
         </div>
     </div>
