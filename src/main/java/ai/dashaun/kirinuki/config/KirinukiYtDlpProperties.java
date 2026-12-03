@@ -9,5 +9,5 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record KirinukiYtDlpProperties(
         @DefaultValue("yt-dlp") String binary,
         @DefaultValue("60s") Duration metadataTimeout,
-        @DefaultValue("30m") Duration downloadTimeout) {
+        @DefaultValue("2h") Duration downloadTimeout) {
 }

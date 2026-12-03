@@ -63,7 +63,7 @@ kirinuki:
   yt-dlp:
     binary: yt-dlp
     metadata-timeout: 60s
-    download-timeout: 30m
+    download-timeout: 2h
   pipeline:
     media:
       frame-interval: 15s

@@ -68,28 +68,30 @@ database row for a video we can't process.
 **Download second**, in the background pipeline:
 
 ```
-yt-dlp --no-playlist --no-progress --force-overwrites \
+yt-dlp --no-playlist --newline --continue \
+       --socket-timeout 30 --retries 10 --fragment-retries 10 \
+       --progress-template <structured-progress-template> \
        --merge-output-format mp4 \
-       -f "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best" \
+       -f "bestvideo[height<=1080][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/..." \
        -o <target> <url>
 ```
 
 The interesting flag is `-f`, the **format selector**. Read it right-to-left as a fallback chain:
 
-- `bestvideo[ext=mp4]+bestaudio[ext=m4a]` — best MP4 video stream **plus** best M4A audio stream,
-  merged. The `+` is what triggers the merge.
-- `/best[ext=mp4]` — if that combination isn't available, fall back to the best pre-merged MP4.
-- `/best` — if even that fails, take the best of anything.
+- The first two choices prefer H.264 (`avc1`) at no more than 1080p, either as separate video/audio
+  streams or a pre-merged MP4. The `+` triggers the merge.
+- Later choices fall back to other MP4 codecs, then to any available format no more than 1080p high.
 
-`--merge-output-format mp4` forces the merged container to be `.mp4`.
+`--merge-output-format mp4` forces the merged container to be `.mp4`. `--continue` resumes existing
+partial streams instead of overwriting them, and the progress template emits one parseable line per
+update for the dashboard.
 
 ### The gotcha we hit
 
 On real videos, YouTube often serves **AV1** video inside an MP4 container, because AV1 is more
-efficient than H.264 at the same quality. Our selector says "mp4", and it got AV1. That's fine for
-storage, but AV1 is ~2–3× slower to *decode* than H.264 — and every clip we render later has to decode
-the source. On a CPU-only box that adds up. The proper fix is normalising the source to a known codec
-at ingest (a deferred `FR-MEDIA-2` feature), not fighting the selector.
+efficient than H.264 at the same quality. AV1 is ~2–3× slower to *decode* than H.264 on our CPU-only
+box, and every clip render has to decode the source. The selector now prefers H.264 explicitly and
+caps resolution at 1080p, with codec and container fallbacks when the preferred combination is absent.
 
 ### Try this
 

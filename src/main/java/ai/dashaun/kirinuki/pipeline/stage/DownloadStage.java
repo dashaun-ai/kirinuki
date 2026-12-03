@@ -32,7 +32,17 @@ class DownloadStage implements PipelineStage {
 
     @Override
     public void run(Video video) {
-        ytDlpClient.download(video.getSourceUrl(),
+        ytDlpClient.download(video.getId(), video.getSourceUrl(),
                 storageService.temporaryFor(video.getId().toString(), Artifacts.SOURCE));
+    }
+
+    @Override
+    public boolean keepTemporaryOnFailure() {
+        return true;
+    }
+
+    @Override
+    public void afterCommit(Video video) {
+        storageService.discardTemporaryFamily(video.getId().toString(), Artifacts.SOURCE);
     }
 }

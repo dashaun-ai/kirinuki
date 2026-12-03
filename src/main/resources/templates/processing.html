@@ -73,9 +73,32 @@
         </div>
 
         <div>
+            <div class="callout download-card" th:if="${video.status.name() == 'DOWNLOADING' and video.lastError == null}">
+                <div class="download-heading">
+                    <div>
+                        <h3>Downloading source</h3>
+                        <p id="downloadStream">Contacting YouTube…</p>
+                    </div>
+                    <span class="mono" id="downloadPercent"></span>
+                </div>
+                <div class="progress download-progress" id="downloadProgress" role="progressbar" aria-label="Source download progress">
+                    <span id="downloadFill"></span>
+                </div>
+                <div class="download-metrics">
+                    <span id="downloadSize">Preparing download…</span>
+                    <span id="downloadSpeed"></span>
+                    <span id="downloadEta"></span>
+                </div>
+                <p class="download-resume">Network retries continue partial files instead of starting over.</p>
+                <form method="post" th:action="@{/videos/{v}/dashboard/cancel(v=${video.id})}"
+                      onsubmit="const button = this.querySelector('button'); button.disabled = true; button.textContent = 'Cancelling…';">
+                    <button class="btn btn-bad btn-sm" type="submit">Cancel download</button>
+                </form>
+            </div>
+
             <div class="callout callout-stalled" th:if="${video.lastError != null}">
                 <h3 th:text="'Pipeline stalled — ' + ${steps[video.status.ordinal()].label}">Pipeline stalled</h3>
-                <p>The stage failed. Completed stages and their artifacts are kept — retrying resumes where it stopped.</p>
+                <p>The stage stopped. Completed stages and their artifacts are kept — retrying resumes where it stopped.</p>
                 <div class="error-box" th:text="${video.lastError}">error</div>
                 <div class="callout-actions">
                     <form method="post" th:action="@{/videos/{v}/dashboard/retry(v=${video.id})}">
@@ -99,7 +122,7 @@
     const INITIAL_ERROR = [[${video.lastError != null}]];
 
     const DESCS = {
-        "Download": "source video via yt-dlp",
+        "Download": "source video via yt-dlp · up to 1080p · H.264 preferred",
         "Media preparation": "proxy render + audio track extracted",
         "Feature extraction": "transcription ∥ scenes ∥ audio — in parallel",
         "Candidate generation": "windows of interest from transcript + scene boundaries",
@@ -121,6 +144,50 @@
     tick();
     setInterval(tick, 1000);
 
+    const formatBytes = value => {
+        if (!Number.isFinite(value)) return "—";
+        const units = ["B", "KiB", "MiB", "GiB"];
+        let size = Math.max(0, value);
+        let unit = 0;
+        while (size >= 1024 && unit < units.length - 1) {
+            size /= 1024;
+            unit++;
+        }
+        return (unit === 0 ? Math.round(size) : size.toFixed(size >= 10 ? 1 : 2)) + " " + units[unit];
+    };
+    const formatEta = seconds => {
+        if (!Number.isFinite(seconds)) return "";
+        const rounded = Math.max(0, Math.round(seconds));
+        const hours = Math.floor(rounded / 3600);
+        const minutes = Math.floor((rounded % 3600) / 60);
+        const remaining = rounded % 60;
+        return hours > 0 ? hours + "h " + minutes + "m left" : minutes + "m " + remaining + "s left";
+    };
+    const updateDownload = progress => {
+        const size = document.getElementById("downloadSize");
+        if (!size) return;
+        if (!progress) {
+            size.textContent = "Preparing download…";
+            return;
+        }
+        const total = Number(progress.totalBytes);
+        const downloaded = Number(progress.downloadedBytes);
+        const knownTotal = Number.isFinite(total) && total > 0;
+        const percent = knownTotal ? Math.min(100, downloaded * 100 / total) : null;
+        document.getElementById("downloadFill").style.width = (percent || 0) + "%";
+        document.getElementById("downloadProgress").setAttribute("aria-valuenow", percent == null ? "0" : String(Math.round(percent)));
+        document.getElementById("downloadPercent").textContent = percent == null ? "" : Math.floor(percent) + "%";
+        size.textContent = formatBytes(downloaded) + (knownTotal ? " / " + formatBytes(total) : " downloaded");
+        document.getElementById("downloadSpeed").textContent = progress.speedBytesPerSecond != null
+                && Number.isFinite(Number(progress.speedBytesPerSecond))
+            ? formatBytes(Number(progress.speedBytesPerSecond)) + "/s" : "";
+        document.getElementById("downloadEta").textContent = progress.etaSeconds == null
+            ? "" : formatEta(Number(progress.etaSeconds));
+        document.getElementById("downloadStream").textContent = progress.activeStream
+            ? "Active stream · " + progress.activeStream : "Selecting the best available streams…";
+    };
+    updateDownload([[${video.downloadProgress}]]);
+
     if (INITIAL_STATUS !== "READY_FOR_REVIEW") {
         setInterval(async () => {
             try {
@@ -129,10 +196,12 @@
                 const video = await res.json();
                 if (video.status !== INITIAL_STATUS || (video.lastError != null) !== INITIAL_ERROR) {
                     location.reload();
+                    return;
                 }
+                updateDownload(video.downloadProgress);
             } catch (ignored) {
             }
-        }, 4000);
+        }, 2000);
     }
 })();
 </script>

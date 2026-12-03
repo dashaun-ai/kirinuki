@@ -99,14 +99,17 @@ never touch the handler. That's the whole point of the pattern.
 
 ### `ProcessRunner` — the single door to external tools
 
-Every subprocess (yt-dlp, ffmpeg, Whisper) runs through this one class. It does three non-obvious
+Every subprocess (yt-dlp, ffmpeg, Whisper) runs through this one class. It does four non-obvious
 things right:
 
 1. **Drains stdout and stderr on virtual threads.** A subprocess writing lots of output will *block*
    if nobody reads its pipe (the OS pipe buffer fills up). Reading both streams concurrently prevents
-   that deadlock — and lets the timeout actually fire.
-2. **Enforces a timeout.** `waitFor(timeout)` kills a runaway process instead of hanging forever.
-3. **Turns exit codes into typed exceptions.** Non-zero exit → `ExternalToolException` (retryable).
+   that deadlock — and lets the timeout actually fire. yt-dlp stdout can also be streamed line by line
+   to the download progress parser.
+2. **Enforces a timeout.** A polling wait kills a runaway process instead of hanging forever.
+3. **Supports cooperative cancellation.** The caller supplies a cancellation flag; the runner kills the
+   process and its descendants and raises `ProcessCancelledException`, which download retry excludes.
+4. **Turns exit codes into typed exceptions.** Non-zero exit → `ExternalToolException` (retryable).
    Can't even start the binary → `ToolNotAvailableException` (not retryable).
 
 It's also where the observability wrapper lives — every tool run becomes a `kirinuki.tool` span.
@@ -241,9 +244,10 @@ Classic `controller → service → repository`, plus the DTOs.
 - **`VideoRepository`** — a `ListCrudRepository`, plus `existsByYoutubeId` (dedup).
 - **`IngestVideoRequest` / `VideoResponse` / `YouTubeMetadata`** — DTOs, all records. Request and
   response are separate types; the entity is never returned directly.
-- **`YtDlpClient`** — wraps `ProcessRunner` for the two yt-dlp calls. `@Retryable` on `download` (one
-  retry — a transient network blip), **not** on `fetchMetadata` (it's in the request path and a dead
-  video fails identically every time).
+- **`YtDlpClient` / `YtDlpDownloadExecutor`** — wrap `ProcessRunner` for metadata and downloads. The
+  executor retries a transient download failure once; cancellation is a separate exception and is never
+  retried. `DownloadProgressTracker` exposes the active stream's in-memory bytes, speed and ETA through
+  `VideoResponse`. Downloads resume partial files, prefer H.264, and cap source resolution at 1080p.
 
 ---
 

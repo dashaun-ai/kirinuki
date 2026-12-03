@@ -156,6 +156,18 @@ class PipelineOrchestratorTest {
     }
 
     @Test
+    void should_keep_the_partial_artifact_when_a_stage_supports_resuming_it() {
+        PipelineStage download = stage(PipelineStatus.DOWNLOADING, "source.mp4");
+        when(download.keepTemporaryOnFailure()).thenReturn(true);
+        doThrow(new KirinukiException("yt-dlp timed out")).when(download).run(video);
+
+        orchestrator(download).advance(video.getId());
+
+        verify(storageService, never()).discardTemporary(anyString(), anyString());
+        verify(storageService, never()).commit(anyString(), anyString());
+    }
+
+    @Test
     void should_leave_the_status_untouched_when_a_stage_fails() {
         PipelineStage download = stage(PipelineStatus.DOWNLOADING, "source.mp4");
         doThrow(new KirinukiException("yt-dlp exited with 1")).when(download).run(video);

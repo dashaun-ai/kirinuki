@@ -10,6 +10,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,20 +21,29 @@ import org.springframework.stereotype.Component;
 public class ProcessRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ProcessRunner.class);
+    private static final long CANCELLATION_POLL_MILLIS = 100;
 
     public String run(String tool, List<String> command, Duration timeout) {
+        return run(tool, command, timeout, line -> {
+        }, () -> false);
+    }
+
+    public String run(String tool, List<String> command, Duration timeout, Consumer<String> outputLines,
+            BooleanSupplier cancellationRequested) {
         log.debug("Running {}: {}", tool, String.join(" ", command));
         ExecutorService drains = Executors.newVirtualThreadPerTaskExecutor();
         Process process = null;
         try {
+            if (cancellationRequested.getAsBoolean()) {
+                throw new ProcessCancelledException(tool);
+            }
             Process started = start(tool, command);
             process = started;
-            Future<String> standardOutput = drains.submit(() -> readFully(started.getInputStream()));
-            Future<String> errorOutput = drains.submit(() -> readFully(started.getErrorStream()));
+            Future<String> standardOutput = drains.submit(() -> readFully(started.getInputStream(), outputLines));
+            Future<String> errorOutput = drains.submit(() -> readFully(started.getErrorStream(), line -> {
+            }));
 
-            if (!started.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                throw new ExternalToolException(tool, "timed out after " + timeout);
-            }
+            await(started, tool, timeout, cancellationRequested);
             if (started.exitValue() != 0) {
                 throw new ExternalToolException(tool,
                         "exited with %d: %s".formatted(started.exitValue(), errorOutput.get().strip()));
@@ -51,6 +62,23 @@ public class ProcessRunner {
         }
     }
 
+    private void await(Process process, String tool, Duration timeout, BooleanSupplier cancellationRequested)
+            throws InterruptedException {
+        long startedAt = System.nanoTime();
+        long timeoutNanos = timeout.toNanos();
+        while (!process.waitFor(CANCELLATION_POLL_MILLIS, TimeUnit.MILLISECONDS)) {
+            if (cancellationRequested.getAsBoolean()) {
+                throw new ProcessCancelledException(tool);
+            }
+            if (System.nanoTime() - startedAt >= timeoutNanos) {
+                throw new ExternalToolException(tool, "timed out after " + timeout);
+            }
+        }
+        if (cancellationRequested.getAsBoolean()) {
+            throw new ProcessCancelledException(tool);
+        }
+    }
+
     private void kill(Process process) {
         process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
@@ -66,9 +94,34 @@ public class ProcessRunner {
         }
     }
 
-    private String readFully(InputStream stream) throws IOException {
+    private String readFully(InputStream stream, Consumer<String> outputLines) throws IOException {
         try (stream) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            StringBuilder output = new StringBuilder();
+            StringBuilder line = new StringBuilder();
+            char[] buffer = new char[8192];
+            try (var reader = new java.io.InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                int count;
+                while ((count = reader.read(buffer)) >= 0) {
+                    output.append(buffer, 0, count);
+                    for (int index = 0; index < count; index++) {
+                        char character = buffer[index];
+                        if (character == '\n') {
+                            int length = line.length();
+                            if (length > 0 && line.charAt(length - 1) == '\r') {
+                                line.setLength(length - 1);
+                            }
+                            outputLines.accept(line.toString());
+                            line.setLength(0);
+                        } else {
+                            line.append(character);
+                        }
+                    }
+                }
+            }
+            if (!line.isEmpty()) {
+                outputLines.accept(line.toString());
+            }
+            return output.toString();
         }
     }
 }

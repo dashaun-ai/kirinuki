@@ -108,6 +108,21 @@ class StorageServiceTest {
     }
 
     @Test
+    void should_discard_stale_stream_partials_without_touching_the_committed_source() throws IOException {
+        Path source = storageService.prepareFor(VIDEO_ID, "source.mp4");
+        Files.writeString(source, "committed");
+        Path stale = storageService.resolve(VIDEO_ID, "source.part.f399.mp4.part");
+        Files.writeString(stale, "old format");
+        Files.writeString(storageService.resolve(VIDEO_ID, "source.part.f137.mp4.part"), "completed stream");
+
+        storageService.discardTemporaryFamily(VIDEO_ID, "source.mp4");
+
+        assertThat(stale).doesNotExist();
+        assertThat(storageService.resolve(VIDEO_ID, "source.part.f137.mp4.part")).doesNotExist();
+        assertThat(source).hasContent("committed");
+    }
+
+    @Test
     void should_keep_each_video_in_its_own_directory() {
         assertThat(storageService.videoDirectory(VIDEO_ID)).isEqualTo(root.resolve(VIDEO_ID));
     }

@@ -122,8 +122,10 @@ to `next()`, repeat until a status has no stages. Then it stops and logs where i
 
 **Artifact commit.** A stage writes to `{artifact}.part` — the marker goes *before* the extension
 (`audio.part.wav`) because ffmpeg and yt-dlp both infer the container from the suffix. The orchestrator
-atomically renames it on success and deletes it on failure. A killed subprocess therefore never leaves
-a truncated file that `exists()` would trust.
+atomically renames it on success and deletes it on failure. DownloadStage is the exception: it keeps
+partial downloads so yt-dlp can resume them after a timeout or cancellation. After the source commits,
+DownloadStage removes obsolete per-stream partials left by earlier format selections. A killed subprocess
+never leaves a truncated file at the committed path that `exists()` would trust.
 
 **Fan-out.** Stages sharing a status run on virtual threads. If several fail, the first is thrown and
 the rest attached with `addSuppressed`, so a log line shows every failure rather than whichever
@@ -165,11 +167,12 @@ flowchart TD
 ### 1. DownloadStage — `DOWNLOADING` → `source.mp4`
 
 Runs yt-dlp twice: `--dump-json --no-playlist` first to read metadata (title, duration, uploader,
-YouTube id) into the `video` row, then the download itself with
-`-f bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best --merge-output-format mp4`. YouTube stores
-video and audio as separate adaptive streams, so the format string picks the best of each and merges.
+YouTube id) into the `video` row, then downloads separate adaptive streams and merges them to MP4. The
+format chain caps height at 1080p and prefers H.264 before falling back to other MP4 codecs. `--continue`
+resumes partial streams; structured progress lines feed the dashboard, and cancellation stops the
+subprocess without triggering the single automatic retry.
 
-**Output:** `source.mp4` — the muxed source at its native resolution.
+**Output:** `source.mp4` — the muxed source at up to 1080p.
 
 > No `@ConcurrencyLimit`, unlike every other stage. N concurrent submissions start N downloads.
 
@@ -447,7 +450,7 @@ not installed just delays the same failure.
 
 | Tool | Used by | Timeout |
 |---|---|---|
-| `yt-dlp` | DownloadStage | 60s metadata / 30m download |
+| `yt-dlp` | DownloadStage | 60s metadata / 2h download |
 | `ffmpeg` | audio extract, scene detect, silence detect, render | 30m |
 | `whisper-ctranslate2` | TranscriptionStage | 2h |
 

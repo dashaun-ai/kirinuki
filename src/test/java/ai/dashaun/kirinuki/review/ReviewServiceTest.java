@@ -78,7 +78,7 @@ class ReviewServiceTest {
         when(designedEditRepository.findByVideoIdOrderByClipIndex(VIDEO_ID)).thenReturn(List.of());
         when(videoService.findById(VIDEO_ID)).thenReturn(new VideoResponse(VIDEO_ID, "dQw4w9WgXcQ",
                 "https://youtu.be/dQw4w9WgXcQ", VIDEO_TITLE, 840, "your_javaguy", PipelineStatus.READY_FOR_REVIEW,
-                Instant.now(), null));
+                Instant.now(), null, null));
         writeScored(scored(1, 82, "the moment a viewer would clip"));
     }
 

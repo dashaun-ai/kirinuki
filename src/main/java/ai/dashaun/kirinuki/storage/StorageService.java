@@ -89,6 +89,25 @@ public class StorageService {
         }
     }
 
+    public void discardTemporaryFamily(String videoId, String artifact) {
+        Path temporary = resolve(videoId, temporaryName(artifact));
+        String filename = temporary.getFileName().toString();
+        String familyPrefix = filename.substring(0, filename.lastIndexOf('.')) + ".";
+        try (var files = Files.list(temporary.getParent())) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().startsWith(familyPrefix))
+                    .forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException exception) {
+                            log.warn("Could not discard stale partial {} for video {}", path, videoId, exception);
+                        }
+                    });
+        } catch (IOException exception) {
+            log.warn("Could not inspect stale partials for video {}", videoId, exception);
+        }
+    }
+
     private Path safeResolve(Path base, String segment) {
         Path resolved = base.resolve(segment).normalize();
         if (!resolved.startsWith(base.normalize())) {

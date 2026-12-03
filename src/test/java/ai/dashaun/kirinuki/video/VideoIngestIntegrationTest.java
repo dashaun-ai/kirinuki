@@ -199,6 +199,27 @@ class VideoIngestIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void should_answer_accepted_when_an_active_download_is_cancelled() {
+        Video video = persisted(PipelineStatus.DOWNLOADING);
+        when(pipelineOrchestrator.isInFlight(video.getId())).thenReturn(true);
+
+        client.post().uri("/videos/{videoId}/cancel", video.getId())
+                .exchange()
+                .expectStatus().isAccepted();
+
+        verify(ytDlpClient).cancelDownload(video.getId());
+    }
+
+    @Test
+    void should_answer_conflict_when_there_is_no_active_download_to_cancel() {
+        Video video = persisted(PipelineStatus.DOWNLOADING);
+
+        client.post().uri("/videos/{videoId}/cancel", video.getId())
+                .exchange()
+                .expectStatus().isEqualTo(409);
+    }
+
+    @Test
     void should_answer_not_found_when_the_artifact_has_not_been_produced_yet() {
         Video video = persisted(PipelineStatus.DOWNLOADING);
 

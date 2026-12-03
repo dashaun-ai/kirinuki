@@ -10,7 +10,10 @@ public interface PipelineStage {
 
     void run(Video video);
 
+    default boolean keepTemporaryOnFailure() {
+        return false;
+    }
+
     default void afterCommit(Video video) {
-        // override to run work that must happen after the artifact is committed
     }
 }

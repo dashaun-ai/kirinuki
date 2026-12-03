@@ -63,6 +63,12 @@ public class VideoController {
         return ResponseEntity.accepted().body(videoService.advance(videoId));
     }
 
+    @PostMapping("/{videoId}/cancel")
+    public ResponseEntity<Void> cancel(@PathVariable UUID videoId) {
+        videoService.cancelDownload(videoId);
+        return ResponseEntity.accepted().build();
+    }
+
     @GetMapping(value = "/{videoId}/transcript", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Resource> transcript(@PathVariable UUID videoId) {
         return ResponseEntity.ok(new FileSystemResource(videoService.artifactPath(videoId, Artifacts.TRANSCRIPT)));

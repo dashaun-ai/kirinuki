@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
@@ -61,5 +63,41 @@ class ProcessRunnerTest {
                         Duration.ofMillis(200)));
 
         assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void should_stream_complete_output_lines_without_changing_the_returned_output() {
+        List<String> lines = new ArrayList<>();
+
+        String output = processRunner.run("sh", List.of("sh", "-c", "printf 'first\\nsecond'"), TIMEOUT,
+                lines::add, () -> false);
+
+        assertThat(lines).containsExactly("first", "second");
+        assertThat(output).isEqualTo("first\nsecond");
+    }
+
+    @Test
+    void should_kill_the_tool_when_cancellation_is_requested() {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        long startedAt = System.nanoTime();
+
+        assertThatExceptionOfType(ProcessCancelledException.class)
+                .isThrownBy(() -> processRunner.run("yt-dlp",
+                        List.of("sh", "-c", "printf 'ready\\n'; sleep 30"), TIMEOUT,
+                        line -> {
+                            if (line.equals("ready")) {
+                                cancelled.set(true);
+                            }
+                        }, cancelled::get));
+
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void should_not_start_the_tool_when_cancellation_was_already_requested() {
+        assertThatExceptionOfType(ProcessCancelledException.class)
+                .isThrownBy(() -> processRunner.run("yt-dlp", List.of("sh", "-c", "exit 99"), TIMEOUT,
+                        line -> {
+                        }, () -> true));
     }
 }

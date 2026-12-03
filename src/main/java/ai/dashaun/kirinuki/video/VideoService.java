@@ -18,6 +18,7 @@ import ai.dashaun.kirinuki.common.DuplicateVideoException;
 import ai.dashaun.kirinuki.common.InvalidVideoUrlException;
 import ai.dashaun.kirinuki.common.ReviewNotReadyException;
 import ai.dashaun.kirinuki.common.VideoDeletionInProgressException;
+import ai.dashaun.kirinuki.common.VideoNotCancellableException;
 import ai.dashaun.kirinuki.common.VideoNotFoundException;
 import ai.dashaun.kirinuki.common.VideoNotResumableException;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
@@ -36,13 +37,15 @@ public class VideoService {
     private final YtDlpClient ytDlpClient;
     private final StorageService storageService;
     private final PipelineOrchestrator pipelineOrchestrator;
+    private final DownloadProgressTracker downloadProgressTracker;
 
     public VideoService(VideoRepository videoRepository, YtDlpClient ytDlpClient, StorageService storageService,
-            PipelineOrchestrator pipelineOrchestrator) {
+            PipelineOrchestrator pipelineOrchestrator, DownloadProgressTracker downloadProgressTracker) {
         this.videoRepository = videoRepository;
         this.ytDlpClient = ytDlpClient;
         this.storageService = storageService;
         this.pipelineOrchestrator = pipelineOrchestrator;
+        this.downloadProgressTracker = downloadProgressTracker;
     }
 
     public VideoResponse ingest(String url) {
@@ -89,6 +92,15 @@ public class VideoService {
         return toResponse(video);
     }
 
+    public void cancelDownload(UUID videoId) {
+        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        if (video.getStatus() != PipelineStatus.DOWNLOADING || video.getLastError() != null
+                || !pipelineOrchestrator.isInFlight(videoId)) {
+            throw new VideoNotCancellableException(videoId);
+        }
+        ytDlpClient.cancelDownload(videoId);
+    }
+
     public VideoResponse approveReview(UUID videoId) {
         Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
         if (video.getStatus() != PipelineStatus.READY_FOR_REVIEW) {
@@ -107,6 +119,7 @@ public class VideoService {
             throw new VideoDeletionInProgressException(videoId);
         }
         videoRepository.delete(video);
+        downloadProgressTracker.clear(videoId);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -155,6 +168,7 @@ public class VideoService {
                 video.getUploader(),
                 video.getStatus(),
                 video.getIngestedAt(),
-                video.getLastError());
+                video.getLastError(),
+                downloadProgressTracker.find(video.getId()));
     }
 }

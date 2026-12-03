@@ -14,5 +14,6 @@ public record VideoResponse(
         String uploader,
         PipelineStatus status,
         Instant ingestedAt,
-        String lastError) {
+        String lastError,
+        DownloadProgress downloadProgress) {
 }

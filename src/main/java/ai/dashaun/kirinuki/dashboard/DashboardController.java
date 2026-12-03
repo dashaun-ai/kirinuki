@@ -90,6 +90,12 @@ public class DashboardController {
         return "redirect:/videos/" + videoId + "/dashboard";
     }
 
+    @PostMapping("/videos/{videoId}/dashboard/cancel")
+    public String cancel(@PathVariable UUID videoId) {
+        videoService.cancelDownload(videoId);
+        return "redirect:/videos/" + videoId + "/dashboard";
+    }
+
     @PostMapping("/videos/{videoId}/dashboard/clips/{clipIndex}/edit")
     public String edit(@PathVariable UUID videoId, @PathVariable int clipIndex, ClipEditForm form) {
         reviewService.edit(videoId, clipIndex, toRequest(form));

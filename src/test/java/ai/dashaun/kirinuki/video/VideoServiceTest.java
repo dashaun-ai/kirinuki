@@ -39,9 +39,10 @@ class VideoServiceTest {
     private final YtDlpClient ytDlpClient = mock(YtDlpClient.class);
     private final StorageService storageService = mock(StorageService.class);
     private final PipelineOrchestrator pipelineOrchestrator = mock(PipelineOrchestrator.class);
+    private final DownloadProgressTracker downloadProgressTracker = new DownloadProgressTracker();
 
-    private final VideoService videoService =
-            new VideoService(videoRepository, ytDlpClient, storageService, pipelineOrchestrator);
+    private final VideoService videoService = new VideoService(videoRepository, ytDlpClient, storageService,
+            pipelineOrchestrator, downloadProgressTracker);
 
     @ParameterizedTest
     @CsvSource({
@@ -179,6 +180,37 @@ class VideoServiceTest {
 
         assertThatExceptionOfType(VideoNotResumableException.class)
                 .isThrownBy(() -> videoService.advance(video.getId()));
+    }
+
+    @Test
+    void should_expose_live_download_progress() {
+        Video video = video(PipelineStatus.DOWNLOADING);
+        DownloadProgress progress = new DownloadProgress(1024, 4096L, 256.0, 12L, "137");
+        downloadProgressTracker.update(video.getId(), progress);
+        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+
+        assertThat(videoService.findById(video.getId()).downloadProgress()).isEqualTo(progress);
+    }
+
+    @Test
+    void should_cancel_an_active_download() {
+        Video video = video(PipelineStatus.DOWNLOADING);
+        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(pipelineOrchestrator.isInFlight(video.getId())).thenReturn(true);
+
+        videoService.cancelDownload(video.getId());
+
+        verify(ytDlpClient).cancelDownload(video.getId());
+    }
+
+    @Test
+    void should_reject_cancellation_when_the_download_is_not_active() {
+        Video video = video(PipelineStatus.DOWNLOADING);
+        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+
+        assertThatExceptionOfType(ai.dashaun.kirinuki.common.VideoNotCancellableException.class)
+                .isThrownBy(() -> videoService.cancelDownload(video.getId()));
+        verify(ytDlpClient, never()).cancelDownload(any());
     }
 
     @Test

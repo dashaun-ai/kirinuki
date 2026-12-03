@@ -1373,3 +1373,15 @@ input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--sub)
     .shot { gap: 9px; }
     .shot-time, .shot-type { overflow-wrap: anywhere; }
 }
+
+.download-card h3 { margin: 0; font-size: 16px; }
+.download-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.download-heading p { margin: 5px 0 0; color: var(--sub); font-size: 12.5px; }
+#downloadPercent { color: var(--accent); font-weight: 500; }
+.download-progress { height: 8px; margin: 16px 0 12px; }
+.download-metrics { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--sub); font: 400 11.5px var(--mono); }
+.download-resume { margin: 15px 0; color: var(--sub); font-size: 12.5px; }
+.download-card .btn:disabled { opacity: 0.65; cursor: wait; }
+@media (max-width: 480px) {
+    .download-metrics { flex-direction: column; gap: 6px; }
+}

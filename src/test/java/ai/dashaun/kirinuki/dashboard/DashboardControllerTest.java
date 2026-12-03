@@ -35,7 +35,7 @@ class DashboardControllerTest {
     @Test
     void dashboard_should_expose_edit_renderer_and_multi_speaker_flags() {
         VideoResponse video = new VideoResponse(videoId, "id", "url", "Title", 120, "uploader",
-                PipelineStatus.READY_FOR_REVIEW, null, null);
+                PipelineStatus.READY_FOR_REVIEW, null, null, null);
         when(videoService.findById(videoId)).thenReturn(video);
         when(reviewService.review(videoId)).thenReturn(List.of());
         when(properties.edit()).thenReturn(editConfig(Renderer.KINETIC, false));
@@ -69,6 +69,14 @@ class DashboardControllerTest {
 
         assertThat(result).isEqualTo("redirect:/studio");
         verify(videoService).delete(videoId);
+    }
+
+    @Test
+    void cancel_should_stop_the_download_and_return_to_the_dashboard() {
+        String result = controller.cancel(videoId);
+
+        assertThat(result).isEqualTo("redirect:/videos/" + videoId + "/dashboard");
+        verify(videoService).cancelDownload(videoId);
     }
 
     @Test

@@ -129,7 +129,9 @@ public class PipelineOrchestrator {
         try {
             stage.run(video);
         } catch (RuntimeException exception) {
-            storageService.discardTemporary(videoId, stage.artifact());
+            if (!stage.keepTemporaryOnFailure()) {
+                storageService.discardTemporary(videoId, stage.artifact());
+            }
             throw exception;
         }
         storageService.commit(videoId, stage.artifact());
