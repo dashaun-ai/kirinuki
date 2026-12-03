@@ -16,7 +16,6 @@ import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.media.AudioFeatures;
 import ai.dashaun.kirinuki.media.Silence;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -35,20 +34,21 @@ public class CandidateGenerator {
         this.transcriptReader = transcriptReader;
     }
 
-    public void generate(Path transcript, Path scenesFile, Path audioFeaturesFile, Path target) {
+    public void generate(Path transcript, Path audioFeaturesFile, Path target) {
         List<Word> words = transcriptReader.readWords(transcript);
         List<Silence> silences = readSilences(audioFeaturesFile);
-        List<Double> sceneCuts = readScenes(scenesFile);
-        List<Segment> segments = splitIntoSegments(words, silences, sceneCuts);
+        List<Segment> segments = splitIntoSegments(words, silences);
         List<Candidate> candidates = window(segments);
         write(candidates, target);
     }
 
-    private List<Segment> splitIntoSegments(List<Word> words, List<Silence> silences, List<Double> sceneCuts) {
+    private List<Segment> splitIntoSegments(List<Word> words, List<Silence> silences) {
         TreeSet<Integer> boundaries = new TreeSet<>();
+        Set<Integer> sentenceBoundaries = new TreeSet<>();
         for (int index = 0; index < words.size(); index++) {
             if (endsSentence(words.get(index).text())) {
                 boundaries.add(index);
+                sentenceBoundaries.add(index);
             }
         }
         for (Silence silence : silences) {
@@ -56,12 +56,6 @@ public class CandidateGenerator {
                 continue;
             }
             int index = lastWordEndingBefore(words, (silence.start() + silence.end()) / 2);
-            if (index >= 0) {
-                boundaries.add(index);
-            }
-        }
-        for (double cut : sceneCuts) {
-            int index = lastWordEndingBefore(words, cut);
             if (index >= 0) {
                 boundaries.add(index);
             }
@@ -74,7 +68,7 @@ public class CandidateGenerator {
             if (lastIndex < firstIndex) {
                 continue;
             }
-            segments.add(segmentOf(words, firstIndex, lastIndex));
+            segments.add(segmentOf(words, firstIndex, lastIndex, sentenceBoundaries.contains(lastIndex)));
             firstIndex = lastIndex + 1;
         }
         return segments;
@@ -104,13 +98,13 @@ public class CandidateGenerator {
         return trimmed.endsWith(".") || trimmed.endsWith("?") || trimmed.endsWith("!");
     }
 
-    private Segment segmentOf(List<Word> words, int firstIndex, int lastIndex) {
+    private Segment segmentOf(List<Word> words, int firstIndex, int lastIndex, boolean sentenceEnd) {
         StringBuilder text = new StringBuilder();
         for (int index = firstIndex; index <= lastIndex; index++) {
             text.append(words.get(index).text());
         }
         return new Segment(firstIndex, lastIndex, words.get(firstIndex).start(), words.get(lastIndex).end(),
-                text.toString().strip());
+                text.toString().strip(), sentenceEnd);
     }
 
     private static final Set<String> WEAK_OPENINGS = Set.of(
@@ -138,8 +132,20 @@ public class CandidateGenerator {
         double minimum = properties.candidates().minDuration().toNanos() / 1_000_000_000.0;
         double maximum = properties.candidates().maxDuration().toNanos() / 1_000_000_000.0;
         List<Group> groups = new ArrayList<>();
+        boolean hasSentences = segments.stream().anyMatch(Segment::sentenceEnd);
+        int[] nextSentenceEnd = new int[segments.size() + 1];
+        int next = -1;
+        for (int index = segments.size() - 1; index >= 0; index--) {
+            if (segments.get(index).sentenceEnd()) {
+                next = index;
+            }
+            nextSentenceEnd[index] = next;
+        }
 
         for (int start = 0; start < segments.size(); start++) {
+            if (hasSentences && start > 0 && !segments.get(start - 1).sentenceEnd()) {
+                continue;
+            }
             int shortEnd = start;
             while (shortEnd < segments.size()
                     && segments.get(shortEnd).end() - segments.get(start).start() < minimum) {
@@ -148,10 +154,16 @@ public class CandidateGenerator {
             if (shortEnd >= segments.size()) {
                 break;
             }
+            boolean needsSentenceEnd = hasSentences && nextSentenceEnd[start] >= 0;
+            if (needsSentenceEnd && nextSentenceEnd[shortEnd] >= 0) {
+                shortEnd = nextSentenceEnd[shortEnd];
+            }
             int longEnd = shortEnd;
-            while (longEnd + 1 < segments.size()
-                    && segments.get(longEnd + 1).end() - segments.get(start).start() <= maximum) {
-                longEnd++;
+            for (int end = shortEnd + 1; end < segments.size()
+                    && segments.get(end).end() - segments.get(start).start() <= maximum; end++) {
+                if (!needsSentenceEnd || segments.get(end).sentenceEnd()) {
+                    longEnd = end;
+                }
             }
             groups.add(new Group(start, shortEnd, longEnd));
         }
@@ -248,24 +260,13 @@ public class CandidateGenerator {
         }
     }
 
-    private List<Double> readScenes(Path scenesFile) {
-        if (!Files.exists(scenesFile)) {
-            return List.of();
-        }
-        try {
-            return objectMapper.readValue(Files.readString(scenesFile), new TypeReference<List<Double>>() {
-            });
-        } catch (IOException exception) {
-            throw new KirinukiException("Could not read scenes " + scenesFile, exception);
-        }
-    }
-
     private record Group(int start, int shortEnd, int longEnd) {
         boolean hasLongWindow() {
             return longEnd != shortEnd;
         }
     }
 
-    private record Segment(int firstWordIndex, int lastWordIndex, double start, double end, String text) {
+    private record Segment(int firstWordIndex, int lastWordIndex, double start, double end, String text,
+            boolean sentenceEnd) {
     }
 }

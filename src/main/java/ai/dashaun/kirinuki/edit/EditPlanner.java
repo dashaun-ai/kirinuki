@@ -67,18 +67,9 @@ public class EditPlanner {
     }
 
     public EditPlan sourceOnly(int clipIndex, double duration) {
-        List<Shot> shots = new ArrayList<>();
-        double outroStart = Math.max(0, duration - 2.5);
-        if (outroStart >= 0.8) {
-            shots.add(new Shot(0, outroStart, ShotBlock.SOURCE, null, null, null, null, null, null, null, null, null,
-                    null, null, null));
-            shots.add(new Shot(outroStart, duration, ShotBlock.OUTRO, "Follow for more", null, null, null, null, null,
-                    null, null, null, null, null, null));
-        } else {
-            shots.add(new Shot(0, duration, ShotBlock.SOURCE, null, null, null, null, null, null, null, null, null,
-                    null, null, null));
-        }
-        return new EditPlan(clipIndex, themeCatalog.accent(), shots, List.of());
+        return new EditPlan(clipIndex, themeCatalog.accent(), List.of(
+                new Shot(0, duration, ShotBlock.SOURCE, null, null, null, null, null, null, null, null, null, null,
+                        null, null)), List.of());
     }
 
     private List<ScoredCandidate> readScored(Path scoredFile) {

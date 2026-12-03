@@ -278,7 +278,8 @@
 
     function newShot(block, duration = 3) {
         const current = selectedShot();
-        const sourceIn = Math.min(current?.sourceIn ?? 0, Math.max(0, state.doc.sourceDuration - duration));
+        const sourceIn = block === "OUTRO" ? 0
+            : Math.min(current?.sourceIn ?? 0, Math.max(0, state.doc.sourceDuration - duration));
         const id = crypto.randomUUID();
         return {
             id, in: 0, out: duration, sourceIn, block,
@@ -291,7 +292,15 @@
     }
 
     function addShot(block) {
-        const shot = newShot(block);
+        if (block === "OUTRO") {
+            const existing = state.doc.shots.find(shot => shot.block === "OUTRO");
+            if (existing) {
+                selectShot(existing.id);
+                toast("This project already has an outro");
+                return;
+            }
+        }
+        const shot = newShot(block, block === "OUTRO" ? 2.5 : 3);
         if (block === "IMAGE") {
             const asset = state.project.assets.find(item => item.kind === "image" || item.kind === "video");
             if (!asset) {
@@ -302,7 +311,7 @@
             shot.imageQuery = "asset:" + asset.name;
         }
         mutate(() => {
-            const index = selectedIndex();
+            const index = block === "OUTRO" ? state.doc.shots.length - 1 : selectedIndex();
             state.doc.shots.splice(index < 0 ? state.doc.shots.length : index + 1, 0, shot);
             state.selectedShotId = shot.id;
             state.timelineTime = shot.in;
@@ -436,28 +445,34 @@
             return;
         }
         const focus = shot.focus || { x: 0, y: 0, w: 1, h: 1 };
+        const outro = shot.block === "OUTRO";
+        const designed = shot.block !== "SOURCE";
+        const hasSubline = ["HIGHLIGHT", "COUNTER", "OUTRO"].includes(shot.block);
+        const hasLines = ["TERMINAL", "CODE", "DIAGRAM"].includes(shot.block);
+        const hasSpeakers = ["DIALOGUE_2UP", "DIALOGUE_3UP"].includes(shot.type);
         $("designTab").innerHTML = `
             <div class="inspector-section-head"><div><span class="editor-eyebrow">Selected shot</span><h3>${esc(shot.block.replaceAll("_", " "))}</h3></div></div>
             <div class="inspector-group">
                 <div class="inspector-group-title">Content</div>
                 <div class="editor-field"><label>Block</label><select data-shot-field="block">${options(BLOCKS, shot.block)}</select></div>
-                <div class="editor-field"><label>Layout</label><select data-shot-field="type">${options(TYPES, shot.type || "SPEAKER")}</select></div>
-                <div class="editor-field"><label>Headline</label><textarea data-shot-field="headline">${esc(shot.headline)}</textarea></div>
-                <div class="editor-field"><label>Supporting text</label><textarea data-shot-field="subline">${esc(shot.subline)}</textarea></div>
-                <div class="editor-field"><label>Lines <span class="editor-range-value">one per line</span></label><textarea data-shot-field="lines">${esc((shot.lines || []).join("\n"))}</textarea></div>
-                <div class="editor-field"><label>Speakers <span class="editor-range-value">comma separated</span></label><input data-shot-field="speakers" value="${esc((shot.speakers || []).join(", "))}"/></div>
+                ${!designed ? `<div class="editor-field"><label>Layout</label><select data-shot-field="type">${options(TYPES, shot.type || "SPEAKER")}</select></div>` : ""}
+                ${designed ? `<div class="editor-field"><label>Headline</label><textarea data-shot-field="headline">${esc(shot.headline)}</textarea></div>` : ""}
+                ${hasSubline ? `<div class="editor-field"><label>Supporting text</label><textarea data-shot-field="subline">${esc(shot.subline)}</textarea></div>` : ""}
+                ${hasLines ? `<div class="editor-field"><label>Lines <span class="editor-range-value">one per line</span></label><textarea data-shot-field="lines">${esc((shot.lines || []).join("\n"))}</textarea></div>` : ""}
+                ${hasSpeakers ? `<div class="editor-field"><label>Speakers <span class="editor-range-value">comma separated</span></label><input data-shot-field="speakers" value="${esc((shot.speakers || []).join(", "))}"/></div>` : ""}
+                ${outro ? '<p class="editor-help">This card starts after the complete source clip. It stays silent unless you add background music.</p>' : ""}
             </div>
-            ${framingControls("shot")}
+            ${outro ? "" : framingControls("shot")}
             <div class="inspector-group">
                 <div class="inspector-group-title">Timing</div>
-                <div class="editor-field-row">
+                ${outro ? `<div class="editor-field"><label>Duration</label><input type="number" min="0.1" max="${state.doc.sourceDuration}" step="0.1" data-shot-field="duration" value="${(shot.out - shot.in).toFixed(2)}"/></div>` : `<div class="editor-field-row">
                     <div class="editor-field"><label>Duration</label><input type="number" min="0.1" max="${state.doc.sourceDuration}" step="0.1" data-shot-field="duration" value="${(shot.out - shot.in).toFixed(2)}"/></div>
                     <div class="editor-field"><label>Source start</label><input type="number" min="0" max="${state.doc.sourceDuration}" step="0.1" data-shot-field="sourceIn" value="${shot.sourceIn.toFixed(2)}"/></div>
-                </div>
+                </div>`}
                 <div class="editor-field"><label>Zoom <span class="editor-range-value">${Number(shot.zoom || 1).toFixed(2)}×</span></label><input type="range" min="1" max="2" step="0.01" data-shot-field="zoom" value="${shot.zoom || 1}"/></div>
-                <p class="editor-help">Timeline and source positions are independent, so reordering never changes the footage inside a shot.</p>
+                <p class="editor-help">${outro ? "Adding this outro extends the export; it never replaces source footage." : "Timeline and source positions are independent, so reordering never changes the footage inside a shot."}</p>
             </div>
-            <div class="inspector-group">
+            ${outro ? "" : `<div class="inspector-group">
                 <div class="inspector-group-title">Manual crop</div>
                 <div class="editor-field-row">
                     <div class="editor-field"><label>X</label><input type="number" min="0" max="1" step="0.01" data-focus-field="x" value="${focus.x}"/></div>
@@ -468,7 +483,7 @@
                     <div class="editor-field"><label>Height</label><input type="number" min="0.05" max="1" step="0.01" data-focus-field="h" value="${focus.h}"/></div>
                 </div>
                 <p class="editor-help">Normalized source coordinates. Use 0, 0, 1, 1 for the full frame. Choose Manual framing to apply this region.</p>
-            </div>
+            </div>`}
             ${framingControls("project")}`;
     }
 
@@ -649,6 +664,7 @@
         const designed = shot.block !== "SOURCE" && shot.block !== "IMAGE";
         const sourceVisible = !designed && !broll;
         player.style.visibility = sourceVisible ? "visible" : "hidden";
+        player.muted = shot.block === "OUTRO";
         updateFramingPreview(shot, sourceVisible);
         $("brollPreview").hidden = broll?.kind !== "image";
         if (broll?.kind === "image") $("brollPreview").src = broll.url;
@@ -1121,6 +1137,7 @@
         $("addSourceBtn").addEventListener("click", () => addShot("SOURCE"));
         $("addCardBtn").addEventListener("click", () => addShot("HIGHLIGHT"));
         $("addBrollBtn").addEventListener("click", () => addShot("IMAGE"));
+        $("addOutroBtn").addEventListener("click", () => addShot("OUTRO"));
         $("splitBtn").addEventListener("click", splitSelected);
         $("duplicateBtn").addEventListener("click", duplicateSelected);
         $("deleteBtn").addEventListener("click", deleteSelected);

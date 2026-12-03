@@ -43,9 +43,9 @@ class EditPlanValidatorTest {
 
         assertThat(result.shots().get(0).block()).isEqualTo(ShotBlock.SLAM);
         assertThat(result.shots().get(1).block()).isEqualTo(ShotBlock.SOURCE);
-        assertThat(result.shots().get(2).block()).isEqualTo(ShotBlock.OUTRO);
+        assertThat(result.shots()).hasSize(2);
         assertThat(result.shots().get(1).in()).isEqualTo(2);
-        assertThat(result.shots().get(1).out()).isGreaterThan(2);
+        assertThat(result.shots().get(1).out()).isEqualTo(8);
     }
 
     @Test
@@ -156,12 +156,25 @@ class EditPlanValidatorTest {
     }
 
     @Test
-    void should_force_last_shot_to_outro() {
+    void should_not_force_an_outro_or_shorten_the_source() {
         EditPlan plan = plan(shot(0, 2, ShotBlock.SOURCE, null, null, null, null, null));
 
         EditPlan result = validator.validateAndRepair(plan, 5, null, List.of());
 
-        assertThat(result.shots().getLast().block()).isEqualTo(ShotBlock.OUTRO);
+        assertThat(result.shots()).allMatch(s -> s.block() == ShotBlock.SOURCE);
+        assertThat(result.shots().getLast().out()).isEqualTo(5);
+    }
+
+    @Test
+    void should_convert_a_model_outro_back_to_source() {
+        EditPlan plan = plan(
+                shot(0, 3, ShotBlock.SOURCE, null, null, null, null, null),
+                shot(3, 5, ShotBlock.OUTRO, "Follow for more", null, null, null, null));
+
+        EditPlan result = validator.validateAndRepair(plan, 5, null, List.of());
+
+        assertThat(result.shots()).allMatch(s -> s.block() == ShotBlock.SOURCE);
+        assertThat(result.shots().getLast().out()).isEqualTo(5);
     }
 
     @Test

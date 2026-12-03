@@ -266,12 +266,12 @@ This stage is **deterministic** — no model call. It turns the transcript into 
 - **`TranscriptReader`** — parses `transcript.json` into a flat `List<Word>`. Shared by candidate
   generation *and* subtitle writing, which is why it's its own class.
 - **`Candidate`** — a proposed clip window: id, start, end, word indices, text.
-- **`CandidateGenerator`** — the algorithm. Whisper's *segments* break mid-sentence, so it first rebuilds
-  real sentences by scanning for terminal punctuation (`. ? !`). Then, at each sentence boundary, it
-  emits a **short** window (~20s) and a **long** window (~60s) — so the scorer can later judge whether a
-  moment plays better tight or extended. If a long video would produce too many, it *thins evenly*
-  across the whole transcript (keeping whole short/long pairs) rather than truncating — otherwise a
-  1-hour video would only get candidates from its opening minutes.
+- **`CandidateGenerator`** — the algorithm. Whisper's *segments* break mid-sentence, so it rebuilds sentences from
+  terminal punctuation (`. ? !`) and uses reliable pauses only as fallback boundaries. Visual scene cuts never split
+  speech. At each valid sentence start it emits a **short** window (~20s) and a **long** window (~60s), always extending
+  to sentence completion when punctuation is available. If a long video would produce too many, it *thins evenly*
+  across the whole transcript (keeping whole short/long pairs) rather than truncating — otherwise a 1-hour video would
+  only get candidates from its opening minutes.
 
 ---
 

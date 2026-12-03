@@ -1,7 +1,6 @@
 package ai.dashaun.kirinuki.candidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.IOException;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
-import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.media.AudioFeatures;
 import ai.dashaun.kirinuki.media.Silence;
@@ -33,7 +31,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_emit_short_and_long_windows_starting_at_each_valid_segment() throws IOException {
-        List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(10), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
 
@@ -46,7 +44,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_number_candidates_sequentially_from_zero() throws IOException {
-        List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(10), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
 
@@ -56,7 +54,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_carry_the_word_range_of_the_window_onto_the_candidate() throws IOException {
-        List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(10), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
 
@@ -66,7 +64,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_emit_only_the_short_window_when_the_group_cannot_be_extended() throws IOException {
-        List<Candidate> candidates = generate(sentences(4), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(4), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "2s"));
 
@@ -77,7 +75,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_keep_the_whole_transcript_together_when_nothing_marks_a_boundary() throws IOException {
-        List<Candidate> candidates = generate(unpunctuated(4), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(unpunctuated(4), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "1s",
                 "kirinuki.pipeline.candidates.max-duration", "2s"));
 
@@ -85,8 +83,8 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    void should_split_on_a_silence_when_the_words_never_end_a_sentence() throws IOException {
-        List<Candidate> candidates = generate(unpunctuated(4), List.of(new Silence(2.0, 2.4)), List.of(), Map.of(
+    void should_split_unpunctuated_speech_on_a_silence() throws IOException {
+        List<Candidate> candidates = generate(unpunctuated(4), List.of(new Silence(2.0, 2.4)), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "1s",
                 "kirinuki.pipeline.candidates.max-duration", "2s"));
 
@@ -95,7 +93,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_ignore_a_silence_that_contains_transcribed_speech() throws IOException {
-        List<Candidate> candidates = generate(unpunctuated(4), List.of(new Silence(0.0, 4.0)), List.of(), Map.of(
+        List<Candidate> candidates = generate(unpunctuated(4), List.of(new Silence(0.0, 4.0)), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "1s",
                 "kirinuki.pipeline.candidates.max-duration", "2s"));
 
@@ -103,17 +101,36 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    void should_split_on_a_scene_cut_when_the_words_never_end_a_sentence() throws IOException {
-        List<Candidate> candidates = generate(unpunctuated(4), List.of(), List.of(2.2), Map.of(
-                "kirinuki.pipeline.candidates.min-duration", "1s",
-                "kirinuki.pipeline.candidates.max-duration", "2s"));
+    void should_not_cut_a_punctuated_sentence_at_an_internal_pause() throws IOException {
+        List<Word> words = List.of(
+                new Word(" We", 0, 1), new Word(" need", 1, 2), new Word(" more", 2, 3),
+                new Word(" context.", 3, 4), new Word(" Next", 4, 5), new Word(" idea.", 5, 6));
 
-        assertThat(candidates).extracting(Candidate::text).containsExactly("a b", "c d");
+        List<Candidate> candidates = generate(words, List.of(new Silence(1.9, 2.2)), Map.of(
+                "kirinuki.pipeline.candidates.min-duration", "2s",
+                "kirinuki.pipeline.candidates.max-duration", "5s"));
+
+        assertThat(candidates).extracting(Candidate::text)
+                .containsExactly("We need more context.", "Next idea.");
+    }
+
+    @Test
+    void should_extend_beyond_the_preferred_maximum_to_finish_a_sentence() throws IOException {
+        List<Word> words = List.of(
+                new Word(" This", 0, 1), new Word(" sentence", 1, 2), new Word(" needs", 2, 3),
+                new Word(" its", 3, 4), new Word(" complete", 4, 5), new Word(" thought.", 5, 6));
+
+        List<Candidate> candidates = generate(words, List.of(new Silence(2.9, 3.1)), Map.of(
+                "kirinuki.pipeline.candidates.min-duration", "1s",
+                "kirinuki.pipeline.candidates.max-duration", "3s"));
+
+        assertThat(candidates).extracting(Candidate::text).containsExactly("This sentence needs its complete thought.");
+        assertThat(candidates.getFirst().end()).isEqualTo(6.0);
     }
 
     @Test
     void should_join_segment_texts_with_a_single_space_inside_a_window() throws IOException {
-        List<Candidate> candidates = generate(sentences(4), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(4), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "2s"));
 
@@ -122,7 +139,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_choose_the_best_local_group_from_each_timeline_bucket() throws IOException {
-        List<Candidate> candidates = generate(sentences(20), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(20), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s",
                 "kirinuki.pipeline.candidates.max-candidates", 4));
@@ -136,7 +153,7 @@ class CandidateGeneratorTest {
         words.set(0, new Word(" and.", 0, 1));
         words.set(1, new Word(" Why?", 1, 2));
 
-        List<Candidate> candidates = generate(words, List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(words, List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s",
                 "kirinuki.pipeline.candidates.max-candidates", 4));
@@ -146,7 +163,7 @@ class CandidateGeneratorTest {
 
     @Test
     void should_keep_every_group_when_they_fit_inside_the_candidate_limit() throws IOException {
-        List<Candidate> candidates = generate(sentences(10), List.of(), List.of(), Map.of(
+        List<Candidate> candidates = generate(sentences(10), List.of(), Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s",
                 "kirinuki.pipeline.candidates.max-candidates", 40));
@@ -155,35 +172,22 @@ class CandidateGeneratorTest {
     }
 
     @Test
-    void should_ignore_missing_scene_and_audio_feature_files() throws IOException {
+    void should_ignore_a_missing_audio_feature_file() throws IOException {
         Path transcript = writeTranscript(sentences(10));
         CandidateGenerator generator = generator(Map.of(
                 "kirinuki.pipeline.candidates.min-duration", "2s",
                 "kirinuki.pipeline.candidates.max-duration", "5s"));
         Path target = directory.resolve("candidates.json");
 
-        generator.generate(transcript, directory.resolve("absent-scenes.json"),
-                directory.resolve("absent-audio.json"), target);
+        generator.generate(transcript, directory.resolve("absent-audio.json"), target);
 
         assertThat(readCandidates(target)).hasSize(17);
     }
 
-    @Test
-    void should_fail_when_the_scenes_file_cannot_be_read() throws IOException {
-        Path transcript = writeTranscript(sentences(10));
-        Path scenes = Files.createDirectory(directory.resolve("scenes.json"));
-        CandidateGenerator generator = generator(Map.of());
-
-        assertThatExceptionOfType(KirinukiException.class)
-                .isThrownBy(() -> generator.generate(transcript, scenes, directory.resolve("absent-audio.json"),
-                        directory.resolve("candidates.json")))
-                .withMessageContaining("Could not read scenes");
-    }
-
-    private List<Candidate> generate(List<Word> words, List<Silence> silences, List<Double> sceneCuts,
-            Map<String, Object> configuration) throws IOException {
+    private List<Candidate> generate(List<Word> words, List<Silence> silences, Map<String, Object> configuration)
+            throws IOException {
         Path target = directory.resolve("candidates.json");
-        generator(configuration).generate(writeTranscript(words), writeScenes(sceneCuts), writeAudio(silences), target);
+        generator(configuration).generate(writeTranscript(words), writeAudio(silences), target);
         return readCandidates(target);
     }
 
@@ -213,10 +217,6 @@ class CandidateGeneratorTest {
                 .toList();
         String json = objectMapper.writeValueAsString(Map.of("segments", List.of(Map.of("words", serialised))));
         return Files.writeString(directory.resolve("transcript.json"), json);
-    }
-
-    private Path writeScenes(List<Double> sceneCuts) throws IOException {
-        return Files.writeString(directory.resolve("scenes.json"), objectMapper.writeValueAsString(sceneCuts));
     }
 
     private Path writeAudio(List<Silence> silences) throws IOException {

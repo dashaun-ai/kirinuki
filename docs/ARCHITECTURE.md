@@ -220,12 +220,13 @@ signals rather than extracted text.
 
 ### 4. CandidateGenerationStage — `CANDIDATE_GENERATION` → `candidates.json`
 
-Deterministic, no model. Reads transcript, scene and silence artifacts, splits the word stream into segments at
-reliable silence midpoints and scene cuts, then grows overlapping windows from every valid segment start —
-bounded by `candidates.min-duration` (20s) and `max-duration` (60s). Silence intervals containing transcribed
-speech are ignored. If groups exceed `max-candidates` (40), timeline buckets retain the group with the best
-local opening, concreteness and ending signals from each bucket. The cap exists because scoring cost is linear
-in candidates and unbounded input means hours of inference.
+Deterministic, no model. Reads transcript and silence artifacts, splits the word stream at terminal punctuation and
+reliable silence midpoints, then grows overlapping windows from sentence starts. Visual scene cuts never create spoken
+boundaries. When punctuation is available, both window variants end at complete sentences even if that requires passing
+the preferred maximum; pauses are the fallback for unpunctuated speech. Silence intervals containing transcribed speech
+are ignored. If groups exceed `max-candidates` (40), timeline buckets retain the group with the best local opening,
+concreteness and ending signals from each bucket. The cap exists because scoring cost is linear in candidates and
+unbounded input means hours of inference.
 
 **Output:** `candidates.json` → `List<Candidate>` of
 `{id, start, end, firstWordIndex, lastWordIndex, text}`.

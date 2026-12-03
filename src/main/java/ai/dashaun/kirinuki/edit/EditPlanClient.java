@@ -74,13 +74,12 @@ public class EditPlanClient {
             - STAMP: verdict stamp over a dimmed frame. headline required.
             - COUNTER: number counting up to a stat. headline (the number) + subline required.
             - IMAGE: photo/screenshot with slow push-in. imageQuery required, headline optional.
-            - OUTRO: stacked final line + handle + mascot. headline required. Use for the last 2-3 seconds.
 
             Rules:
             - Every shot must be between 0.8 and 6 seconds, except SOURCE which may run up to 12 seconds.
             - Non-SOURCE shots must not cover more than 60%% of the clip duration.
             - Shots must cover the full clip from 0 to duration with no gaps or overlaps.
-            - The last shot must be OUTRO.
+            - Never add an OUTRO or remove the ending. Outros are optional and added manually after planning.
             - Prefer CODE or MIXED whenever the screen shows relevant code, terminal, or demo.
             - Use KINETIC for lists, version histories, comparisons, or any concept that benefits from motion graphics.
             - Use DIALOGUE_2UP / DIALOGUE_3UP when the scene analysis shows multiple active speakers in that beat.

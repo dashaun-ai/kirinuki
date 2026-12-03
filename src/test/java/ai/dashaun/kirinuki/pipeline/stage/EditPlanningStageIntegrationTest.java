@@ -98,7 +98,8 @@ class EditPlanningStageIntegrationTest extends AbstractIntegrationTest {
                 Files.readString(storageService.resolve(video.getId().toString(), Artifacts.EDIT_PLANS)),
                 new TypeReference<List<EditPlan>>() {
                 });
-        assertThat(plans.getFirst().shots()).allMatch(s -> s.block() == ShotBlock.SOURCE || s.block() == ShotBlock.OUTRO);
+        assertThat(plans.getFirst().shots()).allMatch(s -> s.block() == ShotBlock.SOURCE);
+        assertThat(plans.getFirst().shots().getLast().out()).isEqualTo(30);
     }
 
     private void writeContent(UUID videoId) throws IOException {

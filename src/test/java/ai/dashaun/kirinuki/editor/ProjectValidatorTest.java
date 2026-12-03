@@ -82,6 +82,16 @@ class ProjectValidatorTest {
                 .hasMessageContaining("Framing");
     }
 
+    @Test
+    void should_allow_an_appended_custom_outro_without_changing_source_footage() {
+        Shot outro = new Shot("outro", 10, 12.5, ShotBlock.OUTRO, "Follow for more", "@springofficehours",
+                null, null, null, 1.0, null, ShotType.SPEAKER, null, null, null, null, 0.0, null, null);
+        ProjectDocument document = new ProjectDocument(10, 10, 12.5, "spring",
+                List.of(shot("source", 0, 10, 0), outro), captions(), style(), audio());
+
+        assertThatCode(() -> validator.validate(document, scored)).doesNotThrowAnyException();
+    }
+
     private ProjectDocument document(List<Shot> shots) {
         return new ProjectDocument(10, 10, 10, "spring", shots, captions(), style(), audio());
     }

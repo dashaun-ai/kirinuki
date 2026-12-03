@@ -59,7 +59,8 @@ class EditPlannerTest {
                 "Test video");
 
         assertThat(plans).hasSize(1);
-        assertThat(plans.getFirst().shots()).allMatch(s -> s.block() == ShotBlock.SOURCE || s.block() == ShotBlock.OUTRO);
+        assertThat(plans.getFirst().shots()).allMatch(s -> s.block() == ShotBlock.SOURCE);
+        assertThat(plans.getFirst().shots().getLast().out()).isEqualTo(5);
     }
 
     @Test

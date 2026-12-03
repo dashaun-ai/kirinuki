@@ -159,7 +159,7 @@ which fields each block needs.
 | `STAMP` | verdict stamp over a dimmed frame | `headline` | "DEPRECATED", "GA", "DON'T DO THIS" |
 | `COUNTER` | number counting up to a stat | `headline` (the number), `subline` | "40% less memory", "Spring 7" |
 | `IMAGE` | photo/screenshot with slow push-in | `imageQuery`, `headline?` | a person, a conference, a release page |
-| `OUTRO` | stacked final line + handle + mascot | `headline` | last 2–3 s of every edit |
+| `OUTRO` | stacked final line + handle + mascot | `headline` | optional manual card appended after the complete clip |
 
 Adding a block later is additive: a new enum constant, a new engine function, a new validator rule.
 
@@ -175,7 +175,8 @@ Deterministic, unit-tested, runs before anything is stored:
 5. `logos` filtered to the bundled library; unknown slugs dropped, not guessed.
 6. `emphasis.at` snapped to the nearest real word start in the transcript; words that are not in the
    clip are dropped.
-7. Last shot forced to `OUTRO`.
+7. Model-produced `OUTRO` shots become `SOURCE`; automatic plans preserve the full clip. Manual editor outros are
+   appended after the source and extend export duration instead of replacing its ending.
 
 A plan that is invalid *after* repair (for example zero shots) fails the clip, not the video: the stage
 writes a `SOURCE`-only fallback plan so the dashboard always has something to show, the same rule

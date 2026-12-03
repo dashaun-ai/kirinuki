@@ -95,6 +95,30 @@ class EditorRenderIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void should_append_a_custom_outro_after_the_complete_source_clip() throws Exception {
+        assumeTrue(mediaAvailable, "ffmpeg not available");
+        ProjectResponse initial = projectService.get(videoId, 1);
+        Shot source = new Shot("source", 0, 10, ShotBlock.SOURCE, null, null, null, null, null, 1.0, null,
+                ai.dashaun.kirinuki.edit.ShotType.SPEAKER, null, null, null, null, 0.0, null, null);
+        Shot outro = new Shot("outro", 10, 12.5, ShotBlock.OUTRO, "Follow for more", "@springofficehours",
+                null, null, null, 1.0, null, ai.dashaun.kirinuki.edit.ShotType.SPEAKER, null, null, null, null, 0.0,
+                null, null);
+        ProjectDocument document = new ProjectDocument(initial.document().sourceStart(), initial.document().sourceDuration(),
+                12.5, initial.document().theme(), List.of(source, outro), initial.document().captions(),
+                initial.document().captionStyle(), initial.document().audio());
+        ProjectResponse saved = projectService.save(videoId, 1, new SaveProjectRequest(initial.revision(), document));
+
+        projectService.render(videoId, 1);
+        awaitReady(saved.revision());
+
+        Path output = projectService.exportPath(videoId, 1, saved.revision());
+        assertThat(output).isRegularFile();
+        assertThat(probeDuration(output)).isBetween(12.0, 12.7);
+        new ProcessRunner().run("ffmpeg", List.of("ffmpeg", "-v", "error", "-i", output.toString(), "-f", "null", "-"),
+                Duration.ofMinutes(1));
+    }
+
+    @Test
     void should_render_uploaded_video_broll_with_captions_and_music() throws Exception {
         assumeTrue(mediaAvailable, "ffmpeg not available");
         AssetResponse videoAsset = assetService.upload(videoId,

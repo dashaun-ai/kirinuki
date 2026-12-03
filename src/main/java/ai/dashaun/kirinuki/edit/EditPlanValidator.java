@@ -52,8 +52,6 @@ public class EditPlanValidator {
             throw new InvalidEditPlanException("Plan has no valid shots");
         }
 
-        shots = forceOutro(shots, clipDuration);
-
         List<Emphasis> emphasis = snapEmphasis(plan.emphasis(), words);
         return new EditPlan(plan.clipIndex(), plan.theme(), shots, emphasis);
     }
@@ -228,13 +226,7 @@ public class EditPlanValidator {
                     }
                     yield withImage(shot, trim(shot.headline(), MAX_HEADLINE_LENGTH), imageQuery);
                 }
-                case OUTRO -> {
-                    String headline = trim(shot.headline(), MAX_HEADLINE_LENGTH);
-                    if (headline == null || headline.isBlank()) {
-                        yield sourceFrom(shot);
-                    }
-                    yield withText(shot, headline, null, null);
-                }
+                case OUTRO -> sourceFrom(shot);
             };
             repaired.add(fixed);
         }
@@ -258,39 +250,6 @@ public class EditPlanValidator {
                 result.add(shot);
             }
         }
-        return result;
-    }
-
-    private List<Shot> forceOutro(List<Shot> shots, double clipDuration) {
-        if (shots.isEmpty()) {
-            throw new InvalidEditPlanException("Cannot force outro on empty plan");
-        }
-        if (shots.getLast().block() == ShotBlock.OUTRO) {
-            return shots;
-        }
-
-        double min = properties.edit().minShotSeconds();
-        double outroDuration = Math.min(Math.max(2.5, min), clipDuration);
-        double outroIn = clipDuration - outroDuration;
-
-        List<Shot> result = new ArrayList<>(shots);
-        while (!result.isEmpty() && result.getLast().in() >= outroIn - 0.001) {
-            outroIn = result.getLast().in();
-            result.removeLast();
-        }
-
-        if (!result.isEmpty()) {
-            Shot last = result.getLast();
-            if (outroIn - last.in() >= min) {
-                result.set(result.size() - 1, copy(last, last.in(), outroIn));
-            } else {
-                outroIn = last.in();
-                result.removeLast();
-            }
-        }
-
-        result.add(new Shot(outroIn, clipDuration, ShotBlock.OUTRO, "Follow for more", null, null, null, null, null,
-                null, null, null, null, null, null));
         return result;
     }
 

@@ -59,8 +59,10 @@ content, and the review dashboard edits/approves/regenerates them.
   `GET /videos/{id}/{transcript,candidates,scored,clips,content}` and `/clips/{index}` for the MP4.
 - Review API under `/videos/{id}/review`: `GET`, `PUT /{clipIndex}`, `POST /{clipIndex}/{approve,
   reject,regenerate}`, `POST /approve`. Thymeleaf landing page at `/`, library at `/studio`, and review dashboard at `/videos/{id}/dashboard`.
-- Candidates use overlapping sentence windows, ignore speech-contaminated silence boundaries, and shortlist
-  the best local opening/completeness signals inside timeline buckets. Scoring makes one independent call per
+- Candidates use overlapping sentence-aware windows, ignore speech-contaminated silence boundaries, and never use
+  visual scene cuts as spoken-sentence boundaries. Punctuation-complete starts and endings take priority over pauses;
+  pauses remain the fallback for unpunctuated speech. Timeline buckets retain the best local opening/completeness
+  signals. Scoring makes one independent call per
   candidate via `ChatClient` (the model stays config, never in Java). The model returns sub-scores only;
   `overallScore` is a weighted sum computed in `CandidateScorer`, so scoring stays explainable and tunable via
   `scoring.weights`. Four dimensions — hook, educationalValue, emotion, virality. Per-candidate face, motion,
@@ -142,6 +144,8 @@ jobs retryable while preserving successful exports. Captions must apply to every
 video B-roll must remain playable in the draft preview. `FrameComposer` owns project-default and per-shot
 landscape framing; code and screen share must not be aggressively cropped. Caption font uploads are editor
 assets (TTF/OTF), resolved by `EditorProjectService` and supplied to FFmpeg by `SubtitleWriter.filter`.
+Automatic edit plans never force an outro. `+ Outro` appends one customizable 2.5-second card after the complete source;
+its text and duration are editable, export duration grows accordingly, and its audio is silent unless music is configured.
 
 ## Key decisions (see docs/DECISIONS.md)
 

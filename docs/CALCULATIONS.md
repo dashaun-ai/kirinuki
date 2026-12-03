@@ -13,23 +13,25 @@ Ordered by pipeline stage: candidate generation → scoring → rendering.
 
 Turns a flat word list into a handful of time windows worth scoring.
 
-### 1.1 Sentence splitting
-No maths — a word ends a sentence if it ends in `.`, `?`, or `!`. Sentences are the atomic unit so a
-clip never starts or ends mid-word.
+### 1.1 Sentence and pause splitting
+A word ends a sentence if it ends in `.`, `?`, or `!`. Reliable silences also create potential segments for
+unpunctuated speech, but visual scene cuts never create spoken-sentence boundaries. When terminal punctuation exists,
+candidate starts follow a completed sentence and candidate ends extend to the next completed sentence. Internal pauses
+cannot truncate a punctuated thought. Pauses remain the fallback where no sentence ending is available.
 
 ### 1.2 Overlapping windows into groups
 Config: `min = 20s`, `max = 60s` (`candidates.min/maxDuration`).
 
-For every segment index `start` that still has at least `min` remaining:
+For every valid segment index `start` that still has at least `min` remaining:
 ```
-shortEnd = first sentence where  sentence.end − start.start ≥ min      (first window ≥ 20s)
-longEnd  = last  sentence where  sentence.end − start.start ≤ max      (largest window ≤ 60s)
-emit group(start, shortEnd, longEnd), then advance start by one segment
+shortEnd = first complete sentence where sentence.end − start.start ≥ min
+longEnd  = last complete sentence where sentence.end − start.start ≤ max
+emit group(start, shortEnd, longEnd), then advance to the next valid start
 ```
 Each group emits a **short** window (just past 20s) and a **long** window (as much as fits under 60s).
-Two lengths so the ranker can later prefer the tighter or the more complete framing of the same moment.
-Windows may overlap, so a strong opening is not discarded merely because it sits inside an earlier window.
-Silence intervals containing transcribed word midpoints are ignored as boundaries.
+A sentence may extend beyond the preferred maximum rather than being cut in half. Two lengths let the ranker prefer the
+tighter or more complete framing of the same moment. Windows may overlap, so a strong opening is not discarded merely
+because it sits inside an earlier window. Silence intervals containing transcribed word midpoints are ignored.
 
 **Why necessary:** short-form platforms want 20–60s. Starting at every valid sentence gives the scorer
 access to clean openings and complete setup/payoff sequences instead of arbitrary block boundaries.

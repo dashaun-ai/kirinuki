@@ -22,7 +22,7 @@ class EditorPageIntegrationTest extends AbstractIntegrationTest {
         String page = client.get().uri("/videos/{videoId}/clips/{clipIndex}/editor", videoId, 2)
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
-        assertThat(page).contains("Draft preview", "Version history", "Project assets")
+        assertThat(page).contains("Draft preview", "Version history", "Project assets", "+ Outro")
                 .contains("data-clip-index=\"2\"", "/js/editor.js", "/css/editor.css");
     }
 }

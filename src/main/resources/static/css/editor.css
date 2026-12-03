@@ -80,12 +80,12 @@
     flex-direction: column;
 }
 .editor-shots-panel { border-right: 1px solid var(--line); }
-.editor-inspector { border-left: 1px solid var(--line); }
+.editor-inspector { border-left: 1px solid var(--line); font-size: 12px; line-height: 1.45; }
 .editor-panel-heading { display: flex; align-items: center; justify-content: space-between; padding: 17px 16px 11px; }
 .editor-panel-heading h2 { font-size: 16px; }
 .editor-eyebrow { display: block; color: var(--sub); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 2px; }
 .editor-count { min-width: 24px; text-align: center; padding: 2px 7px; border-radius: 999px; background: var(--tint-neutral); color: var(--sub); font: 10px var(--mono); }
-.editor-add-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 12px 11px; }
+.editor-add-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 0 12px 11px; }
 .editor-add-row button, .timeline-tools button {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -159,18 +159,27 @@
 .inspector-tabs { height: 42px; display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
 .inspector-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--sub); font-size: 10px; }
 .inspector-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-.inspector-content { flex: 1; overflow-y: auto; }
+.inspector-content { flex: 1; overflow-y: auto; font-size: 12px; }
 .inspector-tab { padding: 16px 14px 28px; }
 .inspector-section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.inspector-section-head h3 { font-size: 14px; }
+.inspector-section-head h3 { font-size: 16px; line-height: 1.3; }
 .inspector-group { padding: 14px 0; border-top: 1px solid var(--divider); }
 .inspector-group:first-child { border-top: 0; padding-top: 0; }
 .inspector-group-title { color: var(--sub); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 10px; }
 .editor-field { margin-bottom: 11px; }
-.editor-field label, .editor-field > span { display: block; color: var(--sub); font-size: 10px; margin-bottom: 5px; }
-.editor-field input, .editor-field textarea, .editor-field select { padding: 7px 9px; font-size: 11px; border-radius: 6px; }
+.editor-field label, .editor-field > span { display: block; color: var(--sub); font-size: 11px; line-height: 1.4; margin-bottom: 5px; }
+.editor-field input, .editor-field textarea, .editor-field select {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font: 400 12px/1.4 var(--sans);
+}
 .editor-field input[type="color"] { width: 100%; height: 32px; padding: 3px; cursor: pointer; background: var(--surface); }
-.editor-field textarea { min-height: 66px; }
+.editor-field input[type="range"] { padding-inline: 0; background: transparent; }
+.editor-field textarea { min-height: 66px; line-height: 1.5; }
 .editor-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .editor-field-row.three { grid-template-columns: repeat(3, 1fr); }
 .editor-check { display: flex; align-items: center; gap: 8px; font-size: 11px; margin-bottom: 11px; }
@@ -183,10 +192,10 @@
 .caption-item { border: 1px solid var(--line); border-radius: 7px; padding: 8px; background: var(--surface); }
 .caption-item.active { border-color: var(--accent); }
 .caption-item-head { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; }
-.caption-item-head input { width: 61px; padding: 4px 5px; font: 9px var(--mono); }
-.caption-item-head span { color: var(--sub); font-size: 9px; }
+.caption-item-head input { width: 61px; padding: 4px 5px; font: 10px var(--mono); }
+.caption-item-head span { color: var(--sub); font-size: 10px; }
 .caption-item-head button { margin-left: auto; border: 0; background: transparent; color: var(--sub); }
-.caption-item textarea { min-height: 45px; padding: 6px; font-size: 10px; }
+.caption-item textarea { min-height: 45px; padding: 7px; font: 400 12px/1.5 var(--sans); }
 .small-action { background: var(--surface); color: var(--accent); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 10px; }
 .font-upload { display: inline-block; cursor: pointer; }
 .caption-spacing-row { margin-top: 14px; }

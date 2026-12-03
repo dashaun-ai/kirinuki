@@ -53,6 +53,11 @@ public class EditMixer {
         StringBuilder filter = new StringBuilder();
 
         for (int index = 0; index < segmentCount; index++) {
+            if (shots.get(index).block() == ShotBlock.OUTRO) {
+                filter.append("anullsrc=r=48000:cl=mono,atrim=duration=%.3f,asetpts=PTS-STARTPTS[mixed%d];"
+                        .formatted(durations.get(index), index));
+                continue;
+            }
             double sourceStart = clipStart + shots.get(index).sourceInOrDefault();
             filter.append("[%d:a]atrim=start=%.3f:duration=%.3f,asetpts=PTS-STARTPTS,"
                     .formatted(sourceInput, sourceStart, durations.get(index)));
