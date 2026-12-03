@@ -23,6 +23,6 @@ class EditorPageIntegrationTest extends AbstractIntegrationTest {
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
         assertThat(page).contains("Draft preview", "Version history", "Project assets", "+ Outro")
-                .contains("data-clip-index=\"2\"", "/js/editor.js", "/css/editor.css");
+                .contains("data-clip-index=\"2\"", "/js/color-picker.js", "/js/editor.js", "/css/editor.css");
     }
 }

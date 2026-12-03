@@ -499,3 +499,75 @@
     .editor-preview-column { min-height: 400px; }
     .preview-stage { max-height: 290px; }
 }
+
+.color-picker-trigger {
+    --picker-color: #000;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+}
+.color-picker-trigger:hover, .color-picker-trigger[aria-expanded="true"] { border-color: var(--accent); background: var(--tint-accent); }
+.color-picker-trigger:focus-visible, .color-picker-panel button:focus-visible, .color-picker-panel input:focus-visible,
+.color-picker-surface:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.color-picker-trigger-swatch { flex: none; width: 28px; height: 24px; border-radius: 4px; background: var(--picker-color); box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
+.color-picker-trigger-value { min-width: 0; overflow: hidden; color: var(--sub); font: 10px var(--mono); text-overflow: ellipsis; }
+.color-picker-panel[hidden] { display: none; }
+.color-picker-panel {
+    position: fixed;
+    z-index: 200;
+    width: min(290px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 20px 60px rgba(0,0,0,.28);
+}
+.color-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.color-picker-head strong { font-size: 13px; }
+.color-picker-head button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font-size: 20px; cursor: pointer; }
+.color-picker-head button:hover { background: var(--tint-neutral); color: var(--ink); }
+.color-picker-surface {
+    position: relative;
+    height: 148px;
+    overflow: hidden;
+    border-radius: 8px;
+    background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+    cursor: crosshair;
+    touch-action: none;
+}
+.color-picker-cursor { position: absolute; width: 16px; height: 16px; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.7), 0 2px 5px rgba(0,0,0,.35); transform: translate(-50%, -50%); pointer-events: none; }
+.color-picker-hue-label { display: block; margin: 13px 0; color: var(--sub); font-size: 10px; }
+.color-picker-hue { width: 100%; height: 18px; margin: 7px 0 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.color-picker-hue::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.color-picker-hue::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.color-picker-value-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: end; }
+.color-picker-preview { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 7px; }
+.color-picker-value-row label { color: var(--sub); font-size: 10px; }
+.color-picker-hex { width: 100%; min-width: 0; height: 38px; margin-top: 5px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: 12px var(--mono); text-transform: uppercase; }
+.color-picker-hex[aria-invalid="true"] { border-color: var(--red); }
+.color-picker-presets { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 14px 0; }
+.color-picker-presets button { aspect-ratio: 1; min-width: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--preset); cursor: pointer; }
+.color-picker-presets button:hover { transform: scale(1.12); }
+.color-picker-apply { width: 100%; min-height: 38px; border: 0; border-radius: 7px; background: var(--accent); color: white; font-size: 12px; font-weight: 600; cursor: pointer; }
+.color-picker-apply:hover { filter: brightness(.96); }
+@media (max-width: 600px) {
+    .color-picker-trigger { min-height: 44px; padding: 6px 8px; }
+    .color-picker-trigger-swatch { width: 32px; height: 30px; }
+    .color-picker-trigger-value { font-size: 12px; }
+    .color-picker-surface { height: 132px; }
+    .color-picker-apply, .color-picker-head button { min-height: 42px; }
+}
