@@ -14,13 +14,29 @@ class ProcessRunnerTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
-    private final ProcessRunner processRunner = new ProcessRunner();
+    private final ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
 
     @Test
     void should_return_the_standard_output_when_the_tool_succeeds() {
         String output = processRunner.run("sh", List.of("sh", "-c", "printf 'candidate scored'"), TIMEOUT);
 
         assertThat(output).isEqualTo("candidate scored");
+    }
+
+    @Test
+    void should_record_a_tool_observation_when_the_command_completes() {
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry meters =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        io.micrometer.observation.ObservationRegistry registry =
+                io.micrometer.observation.ObservationRegistry.create();
+        registry.observationConfig().observationHandler(
+                new io.micrometer.core.instrument.observation.DefaultMeterObservationHandler(meters));
+        ProcessRunner observed = new ProcessRunner(registry);
+
+        observed.run("sh", List.of("sh", "-c", "exit 0"), TIMEOUT);
+
+        assertThat(meters.get("kirinuki.tool").tag("tool", "sh").tag("outcome", "completed").timer().count())
+                .isEqualTo(1);
     }
 
     @Test

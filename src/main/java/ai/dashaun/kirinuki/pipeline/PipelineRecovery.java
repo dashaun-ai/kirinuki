@@ -1,7 +1,10 @@
 package ai.dashaun.kirinuki.pipeline;
 
+import java.util.Arrays;
 import java.util.List;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -15,13 +18,21 @@ import ai.dashaun.kirinuki.video.VideoRepository;
 class PipelineRecovery {
 
     private static final Logger log = LoggerFactory.getLogger(PipelineRecovery.class);
+    private static final List<PipelineStatus> RESUMABLE_STATUSES = Arrays.stream(PipelineStatus.values())
+            .filter(PipelineStatus::isResumable)
+            .toList();
 
     private final VideoRepository videoRepository;
     private final PipelineOrchestrator pipelineOrchestrator;
+    private final Counter started;
+    private final Counter failures;
 
-    PipelineRecovery(VideoRepository videoRepository, PipelineOrchestrator pipelineOrchestrator) {
+    PipelineRecovery(VideoRepository videoRepository, PipelineOrchestrator pipelineOrchestrator,
+            MeterRegistry meterRegistry) {
         this.videoRepository = videoRepository;
         this.pipelineOrchestrator = pipelineOrchestrator;
+        this.started = meterRegistry.counter("kirinuki.pipeline.recovery.started");
+        this.failures = meterRegistry.counter("kirinuki.pipeline.recovery.failures");
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -29,13 +40,12 @@ class PipelineRecovery {
         Thread.ofVirtual().name("pipeline-recovery").start(this::resumeUnfinished);
     }
 
-    private void resumeUnfinished() {
+    void resumeUnfinished() {
         List<Video> stranded;
         try {
-            stranded = videoRepository.findAll().stream()
-                    .filter(video -> video.getStatus().isResumable())
-                    .toList();
+            stranded = videoRepository.findByStatusIn(RESUMABLE_STATUSES);
         } catch (RuntimeException exception) {
+            failures.increment();
             log.error("Recovery scan failed; videos can still be re-driven with POST /videos/{id}/advance",
                     exception);
             return;
@@ -47,7 +57,9 @@ class PipelineRecovery {
         stranded.forEach(video -> {
             try {
                 pipelineOrchestrator.startAsync(video.getId());
+                started.increment();
             } catch (RuntimeException exception) {
+                failures.increment();
                 log.error("Could not resume video {}", video.getId(), exception);
             }
         });

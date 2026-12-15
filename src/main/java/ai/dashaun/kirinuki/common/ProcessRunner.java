@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -23,12 +25,38 @@ public class ProcessRunner {
     private static final Logger log = LoggerFactory.getLogger(ProcessRunner.class);
     private static final long CANCELLATION_POLL_MILLIS = 100;
 
+    private final ObservationRegistry observationRegistry;
+
+    public ProcessRunner(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
+    }
+
     public String run(String tool, List<String> command, Duration timeout) {
         return run(tool, command, timeout, line -> {
         }, () -> false);
     }
 
     public String run(String tool, List<String> command, Duration timeout, Consumer<String> outputLines,
+            BooleanSupplier cancellationRequested) {
+        Observation observation = Observation.createNotStarted("kirinuki.tool", observationRegistry)
+                .lowCardinalityKeyValue("tool", tool)
+                .start();
+        try (Observation.Scope scope = observation.openScope()) {
+            String output = execute(tool, command, timeout, outputLines, cancellationRequested);
+            observation.lowCardinalityKeyValue("outcome", "completed");
+            return output;
+        } catch (ProcessCancelledException exception) {
+            observation.error(exception).lowCardinalityKeyValue("outcome", "cancelled");
+            throw exception;
+        } catch (RuntimeException exception) {
+            observation.error(exception).lowCardinalityKeyValue("outcome", "failed");
+            throw exception;
+        } finally {
+            observation.stop();
+        }
+    }
+
+    private String execute(String tool, List<String> command, Duration timeout, Consumer<String> outputLines,
             BooleanSupplier cancellationRequested) {
         log.debug("Running {}: {}", tool, String.join(" ", command));
         ExecutorService drains = Executors.newVirtualThreadPerTaskExecutor();

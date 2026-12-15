@@ -38,19 +38,19 @@ management:
   otlp:
     metrics:
       export:
-        url: http://localhost:4318/v1/metrics
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
   opentelemetry:
     tracing:
       export:
         otlp:
-          endpoint: http://localhost:4318/v1/traces
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
     logging:
       export:
         otlp:
-          endpoint: http://localhost:4318/v1/logs
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
   tracing:
     sampling:
-      probability: 1.0
+      probability: ${OTEL_TRACES_SAMPLING:1.0}
 
 logging:
   level:
@@ -60,6 +60,13 @@ logging:
 kirinuki:
   storage:
     root: ./storage
+    warning-free-space: ${STORAGE_WARNING_FREE_SPACE:2GB}
+    critical-free-space: ${STORAGE_CRITICAL_FREE_SPACE:1GB}
+    cleanup-enabled: ${STORAGE_CLEANUP_ENABLED:true}
+    cleanup-interval: ${STORAGE_CLEANUP_INTERVAL:1h}
+    cleanup-initial-delay: ${STORAGE_CLEANUP_INITIAL_DELAY:1m}
+    temporary-max-age: ${STORAGE_TEMPORARY_MAX_AGE:24h}
+    orphan-max-age: ${STORAGE_ORPHAN_MAX_AGE:7d}
   yt-dlp:
     binary: yt-dlp
     metadata-timeout: 60s

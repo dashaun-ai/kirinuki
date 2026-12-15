@@ -6,6 +6,21 @@ spring:
       chat:
         model: test-model
 
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    export:
+      enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+
 kirinuki:
   rate-limit:
     enabled: false
+  storage:
+    cleanup-enabled: false

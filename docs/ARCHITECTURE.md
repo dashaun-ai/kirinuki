@@ -131,9 +131,10 @@ never leaves a truncated file at the committed path that `exists()` would trust.
 the rest attached with `addSuppressed`, so a log line shows every failure rather than whichever
 finished last.
 
-**Recovery.** On `ApplicationReadyEvent`, `PipelineRecovery` re-drives every video whose status is
-`resumable`. It does not consult artifacts — idempotency lives in the orchestrator's skip check, so
-re-driving a nearly-finished video costs one `exists()` call per completed stage.
+**Recovery.** On `ApplicationReadyEvent`, `PipelineRecovery` queries Postgres for videos in resumable
+statuses and re-drives them. It does not consult artifacts — idempotency lives in the orchestrator's skip
+check, so re-driving a nearly-finished video costs one `exists()` call per completed stage. Recovery starts
+and failures are counted separately; one failed video does not prevent the others from being recovered.
 
 `startAsync` guards with an in-memory `Set<UUID>`, so a double-submit is a no-op **within one JVM**.
 That guard does not survive a restart and does not span instances.
@@ -351,8 +352,9 @@ Rendering runs on a virtual thread behind a single-render semaphore. Revision N 
 `editor/clip-{n}/render-N.mp4` through a temporary MP4 and atomic rename. Earlier exports remain
 available, and editing while a render runs leaves the completed older export intact while marking the
 current project as a draft. `active_render_revision` identifies incomplete work; `EditorRenderRecovery`
-marks interrupted jobs retryable at startup and removes only their temporary artifacts. The original
-`edit-plans.json` and automatic designed edit are unchanged.
+marks interrupted jobs retryable at startup and removes only their temporary artifacts. `DesignedEditRecovery`
+applies the same restart guarantee to automatic designed edits: queued/rendering rows become retryable and
+their untrusted partial output is removed. The original `edit-plans.json` and project history are unchanged.
 
 Caption cues are rebased and burned into source, B-roll, kinetic and designed-card segments. Uploaded video
 B-roll plays in the draft preview with source narration. `EditorExportService` selects only a ready export
@@ -412,9 +414,18 @@ Rooted at `kirinuki.storage.root`, one directory per video. Artifact names are t
     └── ...
 ```
 
-**Nothing ever deletes a video directory.** `StorageService` only removes `.part` files. A retention
-policy is the largest unbuilt operational gap — when the disk fills, the symptom is an opaque ffmpeg
-exit code, not "out of space".
+**Cleanup is deliberately conservative.** `StorageMaintenance` runs hourly after a one-minute startup
+delay. It deletes temporary entries older than 24 hours and orphaned UUID video directories whose
+newest file is older than seven days. Active pipelines, editor exports and designed renders are skipped;
+non-UUID directories are ignored. Source videos, committed clips, editor projects, uploaded assets and
+other real media are never automatically deleted. `DELETE /videos/{id}` remains the explicit way to
+remove a video and all its stored data.
+
+`StorageMonitor` exposes total, usable and used bytes plus warning/critical threshold gauges. Storage
+health is down at the critical threshold, and new ingestion fails with `507 Insufficient Storage`
+before yt-dlp is called. Existing videos can still be retried so an operator can finish in-flight work
+after freeing space. Thresholds, cleanup intervals and age limits are configurable through the
+`STORAGE_*` environment variables documented in the README.
 
 ---
 
@@ -437,7 +448,10 @@ carries its own `HttpStatus` and title.
 
 **Observability** — stages and external tools are wrapped in Micrometer `Observation`s, so one video is
 one trace: `kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`, exported
-over OTLP to `grafana/otel-lgtm`.
+over OTLP to `grafana/otel-lgtm`. Stall, recovery and cleanup counters join storage capacity/threshold
+gauges. `docker/grafana/provisioning/alerting/kirinuki.yml` provisions low-disk, pipeline/recovery-failure
+and repeated-tool-failure alerts. Notification delivery is configured through Grafana contact points,
+not hardcoded in the application.
 
 ---
 

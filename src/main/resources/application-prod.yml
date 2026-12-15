@@ -19,9 +19,13 @@ management:
     web:
       exposure:
         include: health,info,metrics
+  opentelemetry:
+    resource-attributes:
+      deployment.environment: production
+      service.version: ${APP_VERSION:dev}
   tracing:
     sampling:
-      probability: 0.1
+      probability: ${OTEL_TRACES_SAMPLING:0.1}
 
 kirinuki:
   storage:

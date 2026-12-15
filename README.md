@@ -163,7 +163,36 @@ docker compose up -d lgtm
 ```
 
 Grafana is available at **localhost:3001**. Each video trace contains pipeline, stage, external-tool,
-and AI-call spans so slow or failed work can be traced to its actual cause.
+and AI-call spans so slow or failed work can be traced to its actual cause. Provisioned alerts cover
+critically low disk space, pipeline stalls and recovery failures, and repeated external-tool failures.
+Alerts are visible in **Alerting → Alert rules**. Configure a Grafana contact point and notification
+policy to deliver them to email, Slack, or a webhook; no notification credentials ship with the project.
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to use another OTLP/HTTP backend. `OTEL_TRACES_SAMPLING` controls
+trace sampling (`1.0` locally, `0.1` in production by default).
+
+## Storage and recovery
+
+The storage health indicator reports total, usable, and used space. New ingestion returns **507
+Insufficient Storage** at the critical free-space threshold rather than failing later inside a media
+tool. Existing videos are not blocked from retrying.
+
+Scheduled cleanup runs every hour after a one-minute startup delay. It removes temporary files older
+than 24 hours and orphaned UUID video directories older than seven days. Active pipelines and renders
+are excluded, non-UUID directories are ignored, and source videos, final clips, editor projects, and
+uploaded assets are never automatically deleted. Use `DELETE /videos/{id}` to remove real video data.
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `STORAGE_WARNING_FREE_SPACE` | `2GB` | Warning threshold exposed through health and metrics |
+| `STORAGE_CRITICAL_FREE_SPACE` | `1GB` | Critical health threshold and ingestion guard |
+| `STORAGE_CLEANUP_ENABLED` | `true` | Enable scheduled temporary/orphan cleanup |
+| `STORAGE_CLEANUP_INTERVAL` | `1h` | Delay between cleanup runs |
+| `STORAGE_TEMPORARY_MAX_AGE` | `24h` | Minimum age before temporary files are removed |
+| `STORAGE_ORPHAN_MAX_AGE` | `7d` | Minimum age before orphaned UUID directories are removed |
+
+On startup, unfinished pipelines resume from committed artifacts. Interrupted editor exports and
+designed edits become retryable without deleting successful earlier exports.
 
 ## Explore the project
 

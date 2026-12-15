@@ -38,11 +38,13 @@ class VideoServiceTest {
     private final VideoRepository videoRepository = mock(VideoRepository.class);
     private final YtDlpClient ytDlpClient = mock(YtDlpClient.class);
     private final StorageService storageService = mock(StorageService.class);
+    private final ai.dashaun.kirinuki.storage.StorageMonitor storageMonitor =
+            mock(ai.dashaun.kirinuki.storage.StorageMonitor.class);
     private final PipelineOrchestrator pipelineOrchestrator = mock(PipelineOrchestrator.class);
     private final DownloadProgressTracker downloadProgressTracker = new DownloadProgressTracker();
 
     private final VideoService videoService = new VideoService(videoRepository, ytDlpClient, storageService,
-            pipelineOrchestrator, downloadProgressTracker);
+            storageMonitor, pipelineOrchestrator, downloadProgressTracker);
 
     @ParameterizedTest
     @CsvSource({
@@ -79,6 +81,17 @@ class VideoServiceTest {
         when(videoRepository.existsByYoutubeId("dQw4w9WgXcQ")).thenReturn(true);
 
         assertThatExceptionOfType(DuplicateVideoException.class).isThrownBy(() -> videoService.ingest(URL));
+        verifyNoInteractions(ytDlpClient);
+        verify(videoRepository, never()).save(any());
+    }
+
+    @Test
+    void should_reject_ingest_before_calling_yt_dlp_when_storage_is_critical() {
+        org.mockito.Mockito.doThrow(new ai.dashaun.kirinuki.common.InsufficientStorageException(100, 1_000))
+                .when(storageMonitor).requireIngestCapacity();
+
+        assertThatExceptionOfType(ai.dashaun.kirinuki.common.InsufficientStorageException.class)
+                .isThrownBy(() -> videoService.ingest(URL));
         verifyNoInteractions(ytDlpClient);
         verify(videoRepository, never()).save(any());
     }

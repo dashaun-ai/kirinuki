@@ -54,7 +54,7 @@ class DesignedEditRendererTest {
                 null, null);
         JsonMapper objectMapper = new JsonMapper();
         SubtitleWriter subtitleWriter = new SubtitleWriter(properties);
-        ProcessRunner processRunner = new ProcessRunner();
+        ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
         FrameComposer frameComposer = new FrameComposer(subtitleWriter);
         SourceLayout sourceLayout = new SourceLayout(properties, processRunner, subtitleWriter, frameComposer);
         KineticRenderer kineticRenderer = new KineticRenderer(processRunner, properties);
@@ -84,7 +84,7 @@ class DesignedEditRendererTest {
 
     private void createSourceVideo() {
         try {
-            new ProcessRunner().run("ffmpeg", List.of("ffmpeg",
+            new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffmpeg", List.of("ffmpeg",
                     "-y",
                     "-f", "lavfi",
                     "-i", "testsrc=duration=10:size=1920x1080:rate=30",
@@ -127,7 +127,7 @@ class DesignedEditRendererTest {
         Path broll = directory.resolve("broll");
         Files.createDirectories(broll);
         Path asset = broll.resolve("city-skyline.png");
-        new ProcessRunner().run("ffmpeg", List.of("ffmpeg",
+        new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffmpeg", List.of("ffmpeg",
                 "-y",
                 "-f", "lavfi",
                 "-i", "testsrc=size=640x360:rate=1",
@@ -172,7 +172,7 @@ class DesignedEditRendererTest {
     void should_render_every_landscape_framing_mode() throws IOException {
         assumeTrue(source != null && Files.exists(source), "ffmpeg not available");
         Path background = directory.resolve("background.png");
-        new ProcessRunner().run("ffmpeg", List.of("ffmpeg", "-y", "-f", "lavfi", "-i",
+        new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffmpeg", List.of("ffmpeg", "-y", "-f", "lavfi", "-i",
                 "color=c=0x6DB33F:size=640x360", "-frames:v", "1", background.toString()), Duration.ofMinutes(1));
         List<FramingStyle> styles = List.of(
                 new FramingStyle("auto", "solid", "#101210", "#253321", null, 1.0, .5, 18),

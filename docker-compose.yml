@@ -23,6 +23,8 @@ services:
       - '3001:3000'
       - '4317:4317'
       - '4318:4318'
+    volumes:
+      - './docker/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro'
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:13133/ready && curl -sf http://localhost:3000/api/health"]
       interval: 10s

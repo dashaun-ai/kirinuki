@@ -26,7 +26,7 @@ class ScreenAnalyzerTest {
     @TempDir
     Path tempDir;
 
-    private final ProcessRunner processRunner = new ProcessRunner();
+    private final ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
     private final JsonMapper objectMapper = new JsonMapper();
     private Path source;
 

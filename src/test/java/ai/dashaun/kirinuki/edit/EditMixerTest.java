@@ -41,7 +41,7 @@ class EditMixerTest {
                 new KirinukiPipelineProperties.Edit(true, true, 3, "spring", "llama4:latest", 0.4, 2048, 0.8, 6, 12,
                         0.6, null, null, null, null, null, null, null, Renderer.HYBRID, true, Duration.ofMinutes(30)),
                 null, null);
-        ProcessRunner processRunner = new ProcessRunner();
+        ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
         mixer = new EditMixer(processRunner, properties);
         source = directory.resolve("source.mp4");
         createSourceVideo();
@@ -49,7 +49,7 @@ class EditMixerTest {
 
     private void createSourceVideo() {
         try {
-            new ProcessRunner().run("ffmpeg", List.of("ffmpeg",
+            new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffmpeg", List.of("ffmpeg",
                     "-y",
                     "-f", "lavfi",
                     "-i", "testsrc=duration=6:size=480x270:rate=30",
@@ -134,7 +134,7 @@ class EditMixerTest {
 
     private Path slice(Path input, double start, double duration, String name) {
         Path output = directory.resolve(name);
-        new ProcessRunner().run("ffmpeg", List.of("ffmpeg",
+        new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffmpeg", List.of("ffmpeg",
                 "-y",
                 "-hide_banner",
                 "-nostats",
@@ -151,7 +151,7 @@ class EditMixerTest {
     }
 
     private double probeDuration(Path file) {
-        String output = new ProcessRunner().run("ffprobe", List.of("ffprobe",
+        String output = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()).run("ffprobe", List.of("ffprobe",
                 "-v", "error",
                 "-show_entries", "format=duration",
                 "-of", "csv=p=0",

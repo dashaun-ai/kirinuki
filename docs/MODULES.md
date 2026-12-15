@@ -38,12 +38,15 @@ Two golden rules explain most design decisions:
 
 ## `KirinukiApplication`
 
-The entry point. `@SpringBootApplication` plus two annotations:
+The entry point. `@SpringBootApplication` plus these operational annotations:
 
 - `@ConfigurationPropertiesScan` — finds the `@ConfigurationProperties` records (below) and binds them
   from YAML.
 - `@EnableResilientMethods` — turns on Spring Framework 7's `@Retryable` and `@ConcurrencyLimit`
   (used on the LLM client and the heavy stages).
+- `@EnableScheduling` — runs conservative storage maintenance on its configured schedule.
+
+It also provides the UTC `Clock` used by time-sensitive maintenance code.
 
 ---
 
@@ -55,7 +58,7 @@ up later.
 
 | Class | Binds | Notable |
 |---|---|---|
-| `KirinukiStorageProperties` | `kirinuki.storage.root` | Where the filesystem blackboard lives (`./storage`). |
+| `KirinukiStorageProperties` | `kirinuki.storage.*` | Filesystem root, free-space thresholds, cleanup schedule and temporary/orphan age limits. |
 | `KirinukiYtDlpProperties` | `kirinuki.yt-dlp.*` | The binary name and two timeouts (metadata, download). |
 | `KirinukiPipelineProperties` | `kirinuki.pipeline.*` | The big one: nested records for `media`, `asr`, `candidates`, `render`, `scoring`. Every tunable knob lives here. |
 | `OpenTelemetryLogbackInstaller` | — | Not config — a bean that wires the OpenTelemetry log appender into Logback at startup (see the observability note at the end). |
@@ -116,10 +119,11 @@ It's also where the observability wrapper lives — every tool run becomes a `ki
 
 ---
 
-## `storage/StorageService` — the blackboard
+## `storage/` — the blackboard and its safeguards
 
-The filesystem is the source of truth, and this class is the only thing that touches it. Everything is
-keyed by video id: `storage/{videoId}/{artifact}`.
+The filesystem is the source of truth. `StorageService` owns safe video/artifact path resolution and
+atomic commits; renderers and maintenance code build on those paths. Everything is keyed by video id:
+`storage/{videoId}/{artifact}`.
 
 Key methods:
 
@@ -139,6 +143,10 @@ file that `exists()` ignores.
 One gotcha baked in: the `.part` marker goes *before* the extension (`audio.part.wav`, not
 `audio.wav.part`) because ffmpeg and yt-dlp both pick their output format from the extension. We found
 this by testing — the naive naming broke both tools.
+
+`StorageMonitor` adds capacity health, gauges and the critical-threshold ingestion guard.
+`StorageMaintenance` removes only expired temporary entries and orphan UUID directories; it skips active
+work and never automatically removes committed media or editor assets.
 
 ---
 
@@ -200,10 +208,10 @@ Everything is wrapped in Micrometer `Observation`s, so one video = one trace wit
 
 ### `PipelineRecovery` — resume after restart
 
-On `ApplicationReadyEvent`, it finds every video whose status `isResumable()` **and** that still has a
-missing artifact, and re-drives each. Because completed stages skip, a resumed video only redoes the
-stage that was interrupted. It runs on a virtual thread with its own try/catch — a failure here must
-never take down app startup (an exception escaping a ready-event listener aborts `SpringApplication.run`).
+On `ApplicationReadyEvent`, it queries Postgres for every video whose status `isResumable()` and re-drives
+each. Because completed stages skip, a resumed video only redoes the stage that was interrupted. It runs on
+a virtual thread with per-video try/catch — one failure neither blocks the other videos nor takes down app
+startup. Recovery starts and failures are exported as counters.
 
 ### `pipeline/stage/` — core stage adapters
 

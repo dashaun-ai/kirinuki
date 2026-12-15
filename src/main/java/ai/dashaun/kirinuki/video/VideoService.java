@@ -24,6 +24,7 @@ import ai.dashaun.kirinuki.common.VideoNotResumableException;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.pipeline.PipelineOrchestrator;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
+import ai.dashaun.kirinuki.storage.StorageMonitor;
 import ai.dashaun.kirinuki.storage.StorageService;
 
 @Slf4j
@@ -36,14 +37,17 @@ public class VideoService {
     private final VideoRepository videoRepository;
     private final YtDlpClient ytDlpClient;
     private final StorageService storageService;
+    private final StorageMonitor storageMonitor;
     private final PipelineOrchestrator pipelineOrchestrator;
     private final DownloadProgressTracker downloadProgressTracker;
 
     public VideoService(VideoRepository videoRepository, YtDlpClient ytDlpClient, StorageService storageService,
-            PipelineOrchestrator pipelineOrchestrator, DownloadProgressTracker downloadProgressTracker) {
+            StorageMonitor storageMonitor, PipelineOrchestrator pipelineOrchestrator,
+            DownloadProgressTracker downloadProgressTracker) {
         this.videoRepository = videoRepository;
         this.ytDlpClient = ytDlpClient;
         this.storageService = storageService;
+        this.storageMonitor = storageMonitor;
         this.pipelineOrchestrator = pipelineOrchestrator;
         this.downloadProgressTracker = downloadProgressTracker;
     }
@@ -53,6 +57,7 @@ public class VideoService {
         if (videoRepository.existsByYoutubeId(youtubeId)) {
             throw new DuplicateVideoException(youtubeId);
         }
+        storageMonitor.requireIngestCapacity();
 
         YouTubeMetadata metadata = ytDlpClient.fetchMetadata(url);
         UUID videoId = UUID.randomUUID();

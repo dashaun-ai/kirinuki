@@ -23,3 +23,16 @@ export OPENAI_API_KEY="ollama"
 export DATABASE_URL="jdbc:postgresql://localhost:5432/kirinuki"
 export DATABASE_USERNAME="kirinuki"
 export DATABASE_PASSWORD="kirinuki"
+
+# ---- Storage reliability (optional; defaults shown) -------------------------------------------
+# export STORAGE_WARNING_FREE_SPACE="2GB"
+# export STORAGE_CRITICAL_FREE_SPACE="1GB"
+# export STORAGE_CLEANUP_ENABLED="true"
+# export STORAGE_CLEANUP_INTERVAL="1h"
+# export STORAGE_CLEANUP_INITIAL_DELAY="1m"
+# export STORAGE_TEMPORARY_MAX_AGE="24h"
+# export STORAGE_ORPHAN_MAX_AGE="7d"
+
+# ---- OpenTelemetry (optional) ------------------------------------------------------------------
+# export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
+# export OTEL_TRACES_SAMPLING="1.0"

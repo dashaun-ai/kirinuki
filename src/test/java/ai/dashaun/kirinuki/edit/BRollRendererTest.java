@@ -27,7 +27,7 @@ class BRollRendererTest {
     @TempDir
     Path directory;
 
-    private final ProcessRunner processRunner = new ProcessRunner();
+    private final ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
     private Path image;
     private KirinukiPipelineProperties properties;
 

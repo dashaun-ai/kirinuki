@@ -276,7 +276,9 @@ class PipelineOrchestratorTest {
     }
 
     private PipelineOrchestrator orchestrator(PipelineStage... stages) {
-        return new PipelineOrchestrator(videoRepository, storageService, List.of(stages));
+        return new PipelineOrchestrator(videoRepository, storageService, List.of(stages),
+                io.micrometer.observation.ObservationRegistry.create(),
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     private PipelineStage stage(PipelineStatus status, String artifact) {

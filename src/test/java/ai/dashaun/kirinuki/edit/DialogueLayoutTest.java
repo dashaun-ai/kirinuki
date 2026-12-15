@@ -39,7 +39,7 @@ class DialogueLayoutTest {
     void setUp() {
         properties = new Binder(new MapConfigurationPropertySource(Map.of()))
                 .bindOrCreate("kirinuki.pipeline", KirinukiPipelineProperties.class);
-        ProcessRunner processRunner = new ProcessRunner();
+        ProcessRunner processRunner = new ProcessRunner(io.micrometer.observation.ObservationRegistry.create());
         SubtitleWriter subtitleWriter = new SubtitleWriter(properties);
         layout = new DialogueLayout(properties, processRunner, subtitleWriter);
         source = directory.resolve("source.mp4");

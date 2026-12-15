@@ -1,8 +1,5 @@
 package ai.dashaun.kirinuki.config;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,24 +12,14 @@ import org.springframework.context.annotation.Configuration;
 import ai.dashaun.kirinuki.common.ExternalToolException;
 import ai.dashaun.kirinuki.common.ProcessRunner;
 import ai.dashaun.kirinuki.common.ToolNotAvailableException;
+import ai.dashaun.kirinuki.storage.StorageMonitor;
 
 @Configuration
 public class KirinukiHealthIndicators {
 
     @Bean
-    public HealthIndicator storageHealthIndicator(KirinukiStorageProperties properties) {
-        return () -> {
-            Path root = properties.root().toAbsolutePath();
-            try {
-                Files.createDirectories(root);
-                Path probe = Files.createTempFile(root, "health", ".probe");
-                Files.deleteIfExists(probe);
-                return Health.up().withDetail("root", root).build();
-            } catch (IOException exception) {
-                return Health.down().withDetail("root", root)
-                        .withException(exception).build();
-            }
-        };
+    public HealthIndicator storageHealthIndicator(StorageMonitor storageMonitor) {
+        return storageMonitor::health;
     }
 
     @Bean

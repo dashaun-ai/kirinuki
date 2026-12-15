@@ -41,7 +41,7 @@ class DesignedEditKineticCaptionTest {
     @TempDir
     Path directory;
 
-    private final ProcessRunner processRunner = spy(new ProcessRunner());
+    private final ProcessRunner processRunner = spy(new ProcessRunner(io.micrometer.observation.ObservationRegistry.create()));
     private Path source;
     private Path transcript;
     private DesignedEditRenderer renderer;

@@ -78,6 +78,11 @@ content, and the review dashboard edits/approves/regenerates them.
 - Observability: stages and external tools are wrapped in Micrometer `Observation`s, so a video is one
   trace (`kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`) with
   timer metrics per stage and tool. Spring AI also emits `gen_ai_*` token and latency metrics.
+  `StorageMonitor` exports capacity and threshold gauges and rejects ingestion at the critical
+  free-space threshold. `StorageMaintenance` runs hourly, cleaning only expired temporary entries and
+  orphaned UUID directories while excluding active pipelines/renders; real media and editor assets are
+  never automatically deleted. Grafana alert rules are provisioned from
+  `docker/grafana/provisioning/alerting/kirinuki.yml`.
 
 ## Inference
 
@@ -140,7 +145,8 @@ from `sourceIn`; never collapse those values, because reordering and duplication
 The original designed-edit plan is read-only input, and each rendered project revision gets its own MP4.
 `EditorExportService` lets publishing use only a ready export matching the current revision; never silently
 publish an older render after newer edits. `active_render_revision` and `EditorRenderRecovery` make interrupted
-jobs retryable while preserving successful exports. Captions must apply to every segment type, and uploaded
+jobs retryable while preserving successful exports. `DesignedEditRecovery` likewise marks interrupted automatic
+renders as failed/retryable and removes only their untrusted output. Captions must apply to every segment type, and uploaded
 video B-roll must remain playable in the draft preview. `FrameComposer` owns project-default and per-shot
 landscape framing; code and screen share must not be aggressively cropped. Caption font uploads are editor
 assets (TTF/OTF), resolved by `EditorProjectService` and supplied to FFmpeg by `SubtitleWriter.filter`.
