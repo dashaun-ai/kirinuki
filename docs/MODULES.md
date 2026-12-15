@@ -82,16 +82,23 @@ switching models is a YAML edit. This is what "model-agnostic" means in practice
 owner membership. The first account adopts the deterministic legacy workspace created by `V9`; every later
 signup receives a new workspace.
 
-`AccountUserDetailsService` loads the single active workspace into `AccountPrincipal`. `CurrentWorkspace`
+`AccountUserDetailsService` loads the persisted active workspace into `AccountPrincipal`. `CurrentWorkspace`
 resolves that principal for service-layer ownership checks. `VideoService` scopes ingestion, listing,
 artifacts and mutations; review, designed-edit and editor services apply the same boundary. Internal
 pipeline and rendering paths deliberately use repositories directly because no HTTP session exists there.
 
-`config/SecurityConfig` permits only the landing page, account pages, static assets, health/info and error
+`AccountLifecycleService` issues and consumes hashed, expiring verification/reset tokens. `WorkspaceService`
+handles owner invitations, acceptance and switching. `MfaService` and `TotpService` implement authenticator
+enrollment and recovery codes; `AccountAuthenticationSuccessHandler` applies MFA after both password and
+SSO authentication. `AccountSessionFilter` rejects stale sessions and Basic authentication for MFA users.
+`AuthThrottleService` persists failure windows. `FederatedAccountProvisioner` links verified OAuth2/OIDC
+identities and creates workspaces for new users. `AccountMailer` has explicit local logging and SMTP
+implementations.
+
+`config/SecurityConfig` permits only public landing/auth pages, static assets, health/info and error
 dispatch. Browser sessions require CSRF for state changes; non-browser Basic API requests bypass CSRF and
-use HTTPS outside local development. HTML
-requests redirect to `/login`, while non-HTML API requests receive `401`. Production session cookies are
-secure, HttpOnly and SameSite=Lax.
+use HTTPS outside local development. HTML requests redirect to `/login`, while non-HTML API requests receive
+`401`. Production session cookies are secure, HttpOnly and SameSite=Lax.
 
 ---
 

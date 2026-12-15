@@ -73,12 +73,16 @@ out with per-platform content, and the review dashboard edits/approves/regenerat
 - Content generation is per clip and must never drop one — a failed call writes a blank `ClipContent`
   carrying the clip's suggested platforms, because `ReviewService` seeds review rows from
   `content.json` and a missing entry makes a rendered clip invisible forever.
-- Migrations run from `V1__video.sql` through `V9__accounts_and_workspaces.sql`. Video deletion cascades
+- Migrations run from `V1__video.sql` through `V10__account_lifecycle_and_sso.sql`. Video deletion cascades
   through reviews, designed edits, clip projects and project revisions. Later feature tables get `V<n>__`.
-- `account/` owns signup, BCrypt password hashing, session principals and workspace membership. The first
-  signup adopts the migrated legacy workspace; later signups create independent workspaces. All public
+- `account/` owns signup, BCrypt password hashing, session principals, hashed single-use lifecycle/invite
+  tokens, persistent auth throttles, TOTP MFA and recovery codes, verified-email OAuth2/OIDC identity
+  linking, and workspace invitations/switching. The first local or federated account adopts the migrated
+  legacy workspace; later accounts create independent workspaces. `AppUser.activeWorkspaceId` selects the
+  current workspace, and password resets rotate `securityStamp` to invalidate existing sessions. All public
   video/artifact/review/editor paths enforce the authenticated workspace at the service layer. Background
   pipeline/render/recovery code stays internal and does not depend on a request security context.
+  MFA-enabled accounts cannot use HTTP Basic. Local account mail is logged; production uses SMTP.
 - Observability: stages and external tools are wrapped in Micrometer `Observation`s, so a video is one
   trace (`kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`) with
   timer metrics per stage and tool. Spring AI also emits `gen_ai_*` token and latency metrics.
@@ -116,22 +120,23 @@ call; and `num-thread` belongs at 6 of 12 so the IDE and Docker stay usable. Sco
 
 `docker-compose.yml` = Postgres 17-alpine + `grafana/otel-lgtm` (tag **not** pinned). No `Dockerfile`
 in git — it is untracked, because ctranslate2 ships no musl wheels so an Alpine runtime cannot host the
-ASR binary. **M5 account security is built:** form sessions, HTTP Basic for API clients, CSRF, and
-workspace-scoped media/review/editor access. Channel auto-ingest is still pending.
+ASR binary. **M5 account security is built:** form sessions, HTTP Basic for non-MFA API clients, CSRF,
+email lifecycle, MFA, SSO, invitations, and workspace-scoped media/review/editor access. Channel
+auto-ingest is still pending.
 
 `docs/*.md` and this file are tracked. Runtime junk at the repo root (`*.log`, `*.pid`) is
 gitignored; still prefer `git add -u` plus explicit paths over `git add -A`.
 
 ## Next feature
 
-The M5 account foundation is shipped. Next are email verification/reset and workspace administration,
-then channel auto-ingest. M6 extends the workspace boundary to OAuth social connections and durable,
-per-platform publishing.
+M5 account security is shipped. Next is channel auto-ingest. M6 extends the workspace boundary to OAuth
+social connections and durable, per-platform publishing.
 
 - **M3 — full analysis**: transcript, scenes, audio and visual features fan out on virtual threads.
   `visual-features.json` contains timestamped face tracks, per-frame screen regions, screen-share state and
   transitions. OCR/Tesseract is deliberately out of scope; OpenCV is already provided by JavaCV.
-- **M5 — accounts**: signup/login/logout and workspace isolation are built; one active workspace per account.
+- **M5 — accounts**: signup/login/logout, recovery, verification, MFA, SSO, invitations and workspace
+  switching are built. Every account has a persisted active workspace.
 
 Content uses platform-shaped variants for X, YouTube, LinkedIn and TikTok/Shorts/Reels.
 `PlatformVariantDeserializer` also reads the legacy generic `(platform, title, caption, hashtags,

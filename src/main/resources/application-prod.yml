@@ -14,6 +14,19 @@ server:
       cookie:
         secure: true
 
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:true}
+            required: true
+
   ai:
     openai:
       api-key: ${OPENAI_API_KEY}
@@ -34,5 +47,10 @@ management:
       probability: ${OTEL_TRACES_SAMPLING:0.1}
 
 kirinuki:
+  account:
+    base-url: ${APP_BASE_URL}
+    mail-from: ${MAIL_FROM}
+    mail-provider: SMTP
+    require-verified-email: ${REQUIRE_VERIFIED_EMAIL:true}
   storage:
     root: ${KIRINUKI_STORAGE_ROOT:/data}

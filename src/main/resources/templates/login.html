@@ -29,14 +29,22 @@
             <h2>Sign in to your studio</h2>
             <p class="auth-intro">Pick up where your ideas left off.</p>
             <div class="auth-alert success" th:if="${param.logout != null}" role="status">You have been signed out safely.</div>
-            <div class="auth-alert" th:if="${param.error != null}" role="alert">The email or password is incorrect. Please try again.</div>
+            <div class="auth-alert success" th:if="${param.reset != null}" role="status">Your password has been updated. Sign in with the new password.</div>
+            <div class="auth-alert success" th:if="${param.verification != null}" role="status">Check your email to verify your account before signing in.</div>
+            <div class="auth-alert" th:if="${param.error != null}" role="alert">Sign in failed. Check your details or try again later.</div>
+            <div class="auth-alert" th:if="${param.locked != null}" role="alert">Too many attempts. Please wait before trying again.</div>
             <form method="post" th:action="@{/login}" class="auth-form">
                 <label for="username">Email address</label>
                 <input id="username" name="username" type="email" autocomplete="email" required autofocus placeholder="you@example.com"/>
                 <label for="password">Password</label>
                 <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Your password"/>
                 <button class="auth-submit" type="submit">Open my studio <span aria-hidden="true">↗</span></button>
+                <p class="auth-password-note"><a th:href="@{/forgot-password}">Forgot your password?</a></p>
             </form>
+            <div class="sso-section" th:if="${ssoProviders != null and !ssoProviders.isEmpty()}">
+                <p class="auth-password-note">Or continue with single sign-on</p>
+                <a class="auth-secondary sso-link" th:each="provider : ${ssoProviders}" th:href="@{/oauth2/authorization/{provider}(provider=${provider})}" th:text="'Continue with ' + ${provider}"></a>
+            </div>
             <p class="auth-switch">New to Kirinuki? <a th:href="@{/signup}">Create your workspace</a></p>
         </div>
         <a class="auth-back" th:href="@{/}">← Back to the landing page</a>

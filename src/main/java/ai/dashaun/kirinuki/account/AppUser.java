@@ -37,4 +37,24 @@ public class AppUser {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    @Column(nullable = false)
+    private boolean emailVerified;
+
+    private UUID activeWorkspaceId;
+
+    @Column(length = 64)
+    private String mfaSecret;
+
+    @Column(nullable = false)
+    private boolean mfaEnabled;
+
+    @Column(nullable = false)
+    private UUID securityStamp;
+
+    public AppUser(UUID id, String email, String normalizedEmail, String passwordHash, String displayName,
+            Instant createdAt) {
+        this(id, email, normalizedEmail, passwordHash, displayName, createdAt, false, null, null, false,
+                UUID.randomUUID());
+    }
 }

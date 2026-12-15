@@ -19,8 +19,13 @@ import ai.dashaun.kirinuki.account.AccountPrincipal;
 import ai.dashaun.kirinuki.account.AccountRegistration;
 import ai.dashaun.kirinuki.account.AccountService;
 import ai.dashaun.kirinuki.account.AccountUserDetailsService;
+import ai.dashaun.kirinuki.account.AccountTokenRepository;
 import ai.dashaun.kirinuki.account.AppUserRepository;
+import ai.dashaun.kirinuki.account.AuthThrottleRepository;
+import ai.dashaun.kirinuki.account.FederatedIdentityRepository;
+import ai.dashaun.kirinuki.account.MfaRecoveryCodeRepository;
 import ai.dashaun.kirinuki.account.SignupForm;
+import ai.dashaun.kirinuki.account.WorkspaceInvitationRepository;
 import ai.dashaun.kirinuki.account.Workspace;
 import ai.dashaun.kirinuki.account.WorkspaceMembershipRepository;
 import ai.dashaun.kirinuki.account.WorkspaceRepository;
@@ -78,6 +83,12 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     private AccountUserDetailsService userDetailsService;
 
+    @Autowired private AccountTokenRepository accountTokenRepository;
+    @Autowired private WorkspaceInvitationRepository invitationRepository;
+    @Autowired private FederatedIdentityRepository federatedIdentityRepository;
+    @Autowired private MfaRecoveryCodeRepository recoveryCodeRepository;
+    @Autowired private AuthThrottleRepository authThrottleRepository;
+
     @BeforeEach
     void clearDatabase() {
         projectRevisionRepository.deleteAll();
@@ -85,6 +96,11 @@ public abstract class AbstractIntegrationTest {
         clipReviewRepository.deleteAll();
         designedEditRepository.deleteAll();
         videoRepository.deleteAll();
+        recoveryCodeRepository.deleteAll();
+        invitationRepository.deleteAll();
+        accountTokenRepository.deleteAll();
+        federatedIdentityRepository.deleteAll();
+        authThrottleRepository.deleteAll();
         membershipRepository.deleteAll();
         userRepository.deleteAll();
         workspaceRepository.deleteAll();

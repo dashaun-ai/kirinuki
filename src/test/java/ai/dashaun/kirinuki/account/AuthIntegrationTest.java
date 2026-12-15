@@ -57,6 +57,19 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void should_render_recovery_and_account_settings_pages() throws Exception {
+        mockMvc.perform(get("/forgot-password")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Reset your password")));
+        mockMvc.perform(get("/reset-password").param("token", "invalid")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("invalid or has expired")));
+        mockMvc.perform(get("/invitations/accept").param("token", "invalid")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Invitation unavailable")));
+        mockMvc.perform(get("/account").with(httpBasic(TEST_EMAIL, TEST_PASSWORD))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Settings &amp; security")))
+                .andExpect(content().string(containsString("Two-factor authentication")));
+    }
+
+    @Test
     void should_redirect_anonymous_users_from_the_studio_to_login() throws Exception {
         mockMvc.perform(get("/studio"))
                 .andExpect(status().is3xxRedirection())

@@ -65,6 +65,18 @@ logging:
     org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: DEBUG
 
 kirinuki:
+  account:
+    base-url: ${APP_BASE_URL:http://localhost:8080}
+    mail-from: ${MAIL_FROM:Kirinuki <no-reply@localhost>}
+    mail-provider: ${ACCOUNT_MAIL_PROVIDER:LOG}
+    require-verified-email: ${REQUIRE_VERIFIED_EMAIL:false}
+    verification-token-ttl: 24h
+    reset-token-ttl: 30m
+    invitation-ttl: 7d
+    throttle:
+      enabled: ${AUTH_THROTTLE_ENABLED:true}
+      max-failures: ${AUTH_MAX_FAILURES:5}
+      lockout: ${AUTH_LOCKOUT:15m}
   storage:
     root: ./storage
     warning-free-space: ${STORAGE_WARNING_FREE_SPACE:2GB}

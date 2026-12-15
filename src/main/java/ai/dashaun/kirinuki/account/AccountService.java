@@ -48,6 +48,7 @@ public class AccountService {
         }
         membershipRepository.save(new WorkspaceMembership(UUID.randomUUID(), user.getId(), workspace.getId(),
                 WorkspaceRole.OWNER, now));
+        user.setActiveWorkspaceId(workspace.getId());
         return new AccountRegistration(user.getId(), workspace.getId(), email);
     }
 

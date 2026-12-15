@@ -4,7 +4,7 @@
 > moments, each with per-platform copy, parked for human review. **Publishing is optional** — the core
 > value is clip discovery and quality.
 
-**Status: as-built.** M1–M4 and the M5 account foundation ship; channel auto-ingest and M6 publishing are not
+**Status: as-built.** M1–M4 and M5 account security ship; channel auto-ingest and M6 publishing are not
 started. OCR is deliberately out of scope. Anything below marked *(not built)* is design intent, not code.
 
 Four decisions define the shape:
@@ -77,7 +77,7 @@ flowchart TD
 | **Spring Boot 4 REST API** (Framework 7) | REST surface, business logic, hosts the orchestrator | ✅ |
 | **`PipelineOrchestrator`** | The state machine: Postgres-authoritative status, virtual-thread fan-out, artifact-keyed resume, startup recovery | ✅ |
 | **Spring AI** (`ChatClient`, structured output) | Scoring and content generation over an OpenAI-compatible endpoint | ✅ |
-| **PostgreSQL** + Flyway | `workspace`, `app_user`, `workspace_membership`, workspace-owned `video`, reviews and editor state | ✅ |
+| **PostgreSQL** + Flyway | Accounts, memberships, invitations, hashed lifecycle tokens, MFA recovery, federated identities, throttles, workspace-owned media and editor state | ✅ |
 | **Local filesystem** | The blackboard: source, audio, transcript, features, candidates, scores, clips | ✅ |
 | **`ProcessRunner`** | Every external binary: virtual-thread stream drains, per-tool timeout, descendant kill | ✅ |
 | **yt-dlp** · **FFmpeg** · **whisper-ctranslate2** | Acquisition, media transforms, ASR — external pinned binaries | ✅ |
@@ -86,7 +86,7 @@ flowchart TD
 | **GitHub Actions** | CI: test → build | ✅ |
 | **OpenCV visual analysis** | Face/speaker regions, mouth motion, screen-share regions, transitions | ✅ |
 | **OCR service** | Text extraction; screen/code analysis uses deterministic visual features instead | Out of scope |
-| **Spring Security** | Form sessions, HTTP Basic API auth, CSRF, workspace isolation | ✅ |
+| **Spring Security** | Form sessions, HTTP Basic for non-MFA API clients, CSRF, verification/reset, TOTP MFA, OAuth2/OIDC SSO, persistent throttling and workspace isolation | ✅ |
 | **YouTube Data API** | Detect new uploads on a connected channel — *detection only*, yt-dlp still downloads (ADR-0004) | ☐ M5 |
 | **Publishing integrations** | YouTube · LinkedIn · TikTok · X · Instagram — OAuth, upload, metadata | ☐ M6 |
 

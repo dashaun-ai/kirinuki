@@ -251,7 +251,12 @@ Closes the loop: **publish → measure → learn → influence next scoring & se
 | FR-AUTH-1 | Browser access MUST use authenticated server-side sessions; API clients MAY use HTTP Basic over HTTPS. Videos, artifacts, reviews, editor projects and designed edits MUST be scoped to their workspace. |
 | FR-AUTH-2 | Platform credentials/tokens MUST be stored securely and never exposed to the client. |
 | FR-AUTH-3 | Users MUST be able to sign up, log in and log out. Passwords MUST be BCrypt-hashed, authentication failures MUST be generic, and state-changing browser requests MUST require CSRF protection. |
-| FR-AUTH-4 | Signup MUST create a workspace and owner membership. The first account MUST adopt existing migrated videos; later accounts MUST NOT gain access to them. Each account currently has exactly one active workspace. |
+| FR-AUTH-4 | Signup MUST create a workspace and owner membership. The first local or federated account MUST adopt existing migrated videos; later accounts MUST NOT gain access to them. Users MAY belong to multiple workspaces and MUST be able to switch their persisted active workspace. |
+| FR-AUTH-5 | Verification, password-reset and invitation links MUST be random, SHA-256 hashed at rest, single-use and expiring. Password recovery responses MUST NOT reveal account existence, and password resets MUST invalidate existing sessions. |
+| FR-AUTH-6 | Owners MUST be able to invite editors or viewers by email. Only the invited email address MAY accept; acceptance MUST create the selected role membership without exposing other workspaces. |
+| FR-AUTH-7 | Users MUST be able to enable TOTP MFA with one-time recovery codes. MFA MUST apply to password and SSO browser sign-in; MFA-enabled accounts MUST NOT use HTTP Basic. Pending MFA challenges MUST expire. |
+| FR-AUTH-8 | Login, MFA and sensitive public account endpoints MUST support persistent throttling. Lockout state MUST survive application restart. |
+| FR-AUTH-9 | OAuth2/OIDC SSO MAY be enabled through provider configuration. Identity linking MUST require a provider-verified email; unverified provider emails MUST NOT be linked to existing accounts. |
 
 ---
 
