@@ -74,7 +74,7 @@ Delivery is milestone-based; each milestone is independently useful.
 | **M2 — Durability** | ✅ done | Local-storage source of truth + per-stage idempotency/resume | Nothing is lost or recomputed |
 | **M3 — Full analysis** | ✅ done | Transcript, scene, audio and visual extractors + parallel fan-out/in | Richer, better-justified candidate scoring |
 | **M4 — Content & review** | ✅ done | Per-platform content generation + review dashboard (edit/approve/regenerate) | End-to-end creator workflow |
-| **M5 — Accounts & auto-ingest** | ☐ not started | Auth + multi-user + OAuth channel connect with **scheduled polling** of new uploads (YouTube Data API detects → yt-dlp downloads) | Hands-free ingest; multi-user; batch back-catalog |
+| **M5 — Accounts & auto-ingest** | ◐ auth shipped | Signup/login/logout + workspace isolation; OAuth channel connect with **scheduled polling** remains | Secure multi-user foundation; hands-free ingest next |
 | **M6 — Publishing** | ☐ not started | Optional per-platform publishing, one platform at a time | Convenience layer; opt-in |
 | **M7 — Series packaging** *(future)* | ☐ not started | Group clips into ordered, themed release series ("Part 1/2/3") | Ship a narrative sequence, not just loose clips |
 | **M8 — Analytics learning loop** *(future)* | ☐ not started | Pull per-post performance stats → recommend what to make/post next → feed priors back into scoring | The pipeline learns what the audience loves |
@@ -88,8 +88,9 @@ out of scope; screen/code analysis is deterministic and does not depend on Tesse
 suggestion", "YouTube title + description + SEO tags"), but `PlatformVariant` is a single generic
 `(platform, title, caption, hashtags, callToAction)` applied to every platform.
 
-**M5 is the gate on deploying anything.** There is no authentication of any kind today: every REST
-endpoint and the whole dashboard are open.
+**The M5 account foundation is shipped.** Signup, login/logout and workspace-scoped data access are in
+place. Channel monitoring, invitations, workspace switching, email verification and password reset remain
+separate work.
 
 ## 7. Key product decisions
 

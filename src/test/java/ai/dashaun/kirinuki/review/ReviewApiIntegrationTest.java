@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.review;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
@@ -58,7 +59,7 @@ class ReviewApiIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void seedArtifacts() throws IOException {
-        videoId = videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ",
+        videoId = videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ",
                 "https://youtu.be/dQw4w9WgXcQ", "Spring Boot 4 in anger", 840, "your_javaguy",
                 PipelineStatus.READY_FOR_REVIEW, Instant.now(), null)).getId();
         writeArtifact(Artifacts.SCORED, List.of(

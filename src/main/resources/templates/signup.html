@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="description" content="Create your Kirinuki workspace."/>
+    <meta name="theme-color" content="#f4f1e9"/>
+    <title>Create your workspace — Kirinuki</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/auth.css}"/>
+</head>
+<body class="auth-body">
+<main class="auth-shell">
+    <section class="auth-story">
+        <a class="auth-brand" th:href="@{/}" aria-label="Kirinuki home"><span>切</span><strong>kirinuki<i>.</i></strong></a>
+        <div class="auth-story-copy">
+            <span class="auth-kicker">MAKE MORE OF EVERY STORY</span>
+            <h1>Your next clip<br/>starts <em>here.</em></h1>
+            <p>One focused workspace for discovering strong moments, shaping the final cut, and preparing every platform.</p>
+        </div>
+        <div class="auth-benefits"><span>Thoughtful clip discovery</span><span>A real finishing editor</span><span>Human approval by design</span></div>
+    </section>
+    <section class="auth-panel">
+        <div class="auth-form-wrap signup-wrap">
+            <a class="auth-mobile-brand" th:href="@{/}"><span>切</span> kirinuki.</a>
+            <span class="auth-eyebrow">YOUR CREATIVE WORKSPACE</span>
+            <h2>Create your account</h2>
+            <p class="auth-intro">Set up your private corner of Kirinuki.</p>
+            <div class="auth-alert" th:if="${error != null}" role="alert" th:text="${error}">Could not create account</div>
+            <form method="post" th:action="@{/signup}" th:object="${signupForm}" class="auth-form">
+                <div class="auth-field-row">
+                    <div><label for="displayName">Your name</label><input id="displayName" th:field="*{displayName}" autocomplete="name" required maxlength="120" placeholder="Ada Lovelace"/><small th:if="${#fields.hasErrors('displayName')}" th:errors="*{displayName}">Name error</small></div>
+                    <div><label for="workspaceName">Workspace name</label><input id="workspaceName" th:field="*{workspaceName}" required maxlength="120" placeholder="My channel"/><small th:if="${#fields.hasErrors('workspaceName')}" th:errors="*{workspaceName}">Workspace error</small></div>
+                </div>
+                <label for="email">Email address</label>
+                <input id="email" th:field="*{email}" type="email" autocomplete="email" required maxlength="320" placeholder="you@example.com"/>
+                <small th:if="${#fields.hasErrors('email')}" th:errors="*{email}">Email error</small>
+                <div class="auth-field-row">
+                    <div><label for="password">Password</label><input id="password" th:field="*{password}" type="password" autocomplete="new-password" required minlength="12" maxlength="72" placeholder="At least 12 characters"/><small th:if="${#fields.hasErrors('password')}" th:errors="*{password}">Password error</small></div>
+                    <div><label for="confirmPassword">Confirm password</label><input id="confirmPassword" th:field="*{confirmPassword}" type="password" autocomplete="new-password" required placeholder="Repeat your password"/><small th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">Confirmation error</small></div>
+                </div>
+                <p class="auth-password-note">Use 12 or more characters. A unique passphrase works best.</p>
+                <button class="auth-submit" type="submit">Create my workspace <span aria-hidden="true">↗</span></button>
+            </form>
+            <p class="auth-switch">Already have an account? <a th:href="@{/login}">Sign in</a></p>
+        </div>
+        <a class="auth-back" th:href="@{/}">← Back to the landing page</a>
+    </section>
+</main>
+</body>
+</html>

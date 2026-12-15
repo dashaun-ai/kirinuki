@@ -12,15 +12,18 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import ai.dashaun.kirinuki.account.CurrentWorkspace;
 import ai.dashaun.kirinuki.common.ArtifactNotFoundException;
 import ai.dashaun.kirinuki.common.DuplicateVideoException;
 import ai.dashaun.kirinuki.common.InvalidVideoUrlException;
@@ -34,6 +37,7 @@ import ai.dashaun.kirinuki.storage.StorageService;
 class VideoServiceTest {
 
     private static final String URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    private static final UUID WORKSPACE_ID = UUID.randomUUID();
 
     private final VideoRepository videoRepository = mock(VideoRepository.class);
     private final YtDlpClient ytDlpClient = mock(YtDlpClient.class);
@@ -42,9 +46,15 @@ class VideoServiceTest {
             mock(ai.dashaun.kirinuki.storage.StorageMonitor.class);
     private final PipelineOrchestrator pipelineOrchestrator = mock(PipelineOrchestrator.class);
     private final DownloadProgressTracker downloadProgressTracker = new DownloadProgressTracker();
+    private final CurrentWorkspace currentWorkspace = mock(CurrentWorkspace.class);
 
     private final VideoService videoService = new VideoService(videoRepository, ytDlpClient, storageService,
-            storageMonitor, pipelineOrchestrator, downloadProgressTracker);
+            storageMonitor, pipelineOrchestrator, downloadProgressTracker, currentWorkspace);
+
+    @BeforeEach
+    void setUp() {
+        when(currentWorkspace.id()).thenReturn(WORKSPACE_ID);
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -61,7 +71,7 @@ class VideoServiceTest {
 
         videoService.ingest(url);
 
-        verify(videoRepository).existsByYoutubeId(youtubeId);
+        verify(videoRepository).existsByYoutubeIdAndWorkspaceId(youtubeId, WORKSPACE_ID);
     }
 
     @ParameterizedTest
@@ -78,7 +88,7 @@ class VideoServiceTest {
 
     @Test
     void should_fail_when_the_video_was_already_ingested() {
-        when(videoRepository.existsByYoutubeId("dQw4w9WgXcQ")).thenReturn(true);
+        when(videoRepository.existsByYoutubeIdAndWorkspaceId("dQw4w9WgXcQ", WORKSPACE_ID)).thenReturn(true);
 
         assertThatExceptionOfType(DuplicateVideoException.class).isThrownBy(() -> videoService.ingest(URL));
         verifyNoInteractions(ytDlpClient);
@@ -99,7 +109,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_a_concurrent_ingestion_wins_the_unique_constraint() {
         stubSuccessfulIngest("dQw4w9WgXcQ");
-        when(videoRepository.existsByYoutubeId("dQw4w9WgXcQ")).thenReturn(false, true);
+        when(videoRepository.existsByYoutubeIdAndWorkspaceId("dQw4w9WgXcQ", WORKSPACE_ID)).thenReturn(false, true);
         when(videoRepository.save(any(Video.class)))
                 .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate key"));
 
@@ -147,12 +157,13 @@ class VideoServiceTest {
         ArgumentCaptor<Video> saved = ArgumentCaptor.forClass(Video.class);
         verify(videoRepository).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(PipelineStatus.DOWNLOADING);
+        assertThat(saved.getValue().getWorkspaceId()).isEqualTo(WORKSPACE_ID);
     }
 
     @Test
     void should_fail_when_looking_up_a_video_that_does_not_exist() {
         UUID videoId = UUID.randomUUID();
-        when(videoRepository.findById(videoId)).thenReturn(Optional.empty());
+        when(videoRepository.findByIdAndWorkspaceId(videoId, WORKSPACE_ID)).thenReturn(Optional.empty());
 
         assertThatExceptionOfType(VideoNotFoundException.class).isThrownBy(() -> videoService.findById(videoId));
     }
@@ -161,15 +172,23 @@ class VideoServiceTest {
     void should_expose_the_last_error_when_a_video_is_looked_up() {
         Video video = video(PipelineStatus.AI_ANALYSIS);
         video.setLastError("model unavailable");
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThat(videoService.findById(video.getId()).lastError()).isEqualTo("model unavailable");
     }
 
     @Test
+    void should_list_only_the_current_workspaces_videos() {
+        Video video = video(PipelineStatus.READY_FOR_REVIEW);
+        when(videoRepository.findAllByWorkspaceIdOrderByIngestedAtDesc(WORKSPACE_ID)).thenReturn(List.of(video));
+
+        assertThat(videoService.findAll()).extracting(VideoResponse::id).containsExactly(video.getId());
+    }
+
+    @Test
     void should_re_drive_the_pipeline_when_advancing_a_stalled_video() {
         Video video = video(PipelineStatus.AI_ANALYSIS);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         videoService.advance(video.getId());
 
@@ -179,7 +198,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_advancing_a_video_that_is_waiting_on_review() {
         Video video = video(PipelineStatus.READY_FOR_REVIEW);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThatExceptionOfType(VideoNotResumableException.class)
                 .isThrownBy(() -> videoService.advance(video.getId()));
@@ -189,7 +208,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_advancing_a_published_video() {
         Video video = video(PipelineStatus.PUBLISHED);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThatExceptionOfType(VideoNotResumableException.class)
                 .isThrownBy(() -> videoService.advance(video.getId()));
@@ -200,7 +219,7 @@ class VideoServiceTest {
         Video video = video(PipelineStatus.DOWNLOADING);
         DownloadProgress progress = new DownloadProgress(1024, 4096L, 256.0, 12L, "137");
         downloadProgressTracker.update(video.getId(), progress);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThat(videoService.findById(video.getId()).downloadProgress()).isEqualTo(progress);
     }
@@ -208,7 +227,7 @@ class VideoServiceTest {
     @Test
     void should_cancel_an_active_download() {
         Video video = video(PipelineStatus.DOWNLOADING);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
         when(pipelineOrchestrator.isInFlight(video.getId())).thenReturn(true);
 
         videoService.cancelDownload(video.getId());
@@ -219,7 +238,7 @@ class VideoServiceTest {
     @Test
     void should_reject_cancellation_when_the_download_is_not_active() {
         Video video = video(PipelineStatus.DOWNLOADING);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThatExceptionOfType(ai.dashaun.kirinuki.common.VideoNotCancellableException.class)
                 .isThrownBy(() -> videoService.cancelDownload(video.getId()));
@@ -229,7 +248,7 @@ class VideoServiceTest {
     @Test
     void should_move_the_video_to_ready_to_publish_when_review_is_approved() {
         Video video = video(PipelineStatus.READY_FOR_REVIEW);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         VideoResponse response = videoService.approveReview(video.getId());
 
@@ -241,7 +260,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_approving_a_video_that_is_not_ready_for_review() {
         Video video = video(PipelineStatus.CLIP_RENDERING);
-        when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
+        when(videoRepository.findByIdAndWorkspaceId(video.getId(), WORKSPACE_ID)).thenReturn(Optional.of(video));
 
         assertThatExceptionOfType(ReviewNotReadyException.class)
                 .isThrownBy(() -> videoService.approveReview(video.getId()));
@@ -251,7 +270,7 @@ class VideoServiceTest {
     @Test
     void should_resolve_the_artifact_path_when_the_stage_has_produced_it() {
         UUID videoId = UUID.randomUUID();
-        when(videoRepository.existsById(videoId)).thenReturn(true);
+        when(videoRepository.existsByIdAndWorkspaceId(videoId, WORKSPACE_ID)).thenReturn(true);
         when(storageService.exists(videoId.toString(), "transcript.json")).thenReturn(true);
         when(storageService.resolve(videoId.toString(), "transcript.json"))
                 .thenReturn(Path.of("storage", videoId.toString(), "transcript.json"));
@@ -263,7 +282,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_the_artifact_has_not_been_produced_yet() {
         UUID videoId = UUID.randomUUID();
-        when(videoRepository.existsById(videoId)).thenReturn(true);
+        when(videoRepository.existsByIdAndWorkspaceId(videoId, WORKSPACE_ID)).thenReturn(true);
         when(storageService.exists(videoId.toString(), "transcript.json")).thenReturn(false);
 
         assertThatExceptionOfType(ArtifactNotFoundException.class)
@@ -273,7 +292,7 @@ class VideoServiceTest {
     @Test
     void should_fail_when_asking_for_an_artifact_of_an_unknown_video() {
         UUID videoId = UUID.randomUUID();
-        when(videoRepository.existsById(videoId)).thenReturn(false);
+        when(videoRepository.existsByIdAndWorkspaceId(videoId, WORKSPACE_ID)).thenReturn(false);
 
         assertThatExceptionOfType(VideoNotFoundException.class)
                 .isThrownBy(() -> videoService.artifactPath(videoId, "transcript.json"));
@@ -283,7 +302,7 @@ class VideoServiceTest {
     @Test
     void should_name_the_clip_file_after_its_index() {
         UUID videoId = UUID.randomUUID();
-        when(videoRepository.existsById(videoId)).thenReturn(true);
+        when(videoRepository.existsByIdAndWorkspaceId(videoId, WORKSPACE_ID)).thenReturn(true);
         when(storageService.exists(videoId.toString(), "clips/clip-3.mp4")).thenReturn(true);
         when(storageService.resolve(videoId.toString(), "clips/clip-3.mp4"))
                 .thenReturn(Path.of("storage", videoId.toString(), "clips", "clip-3.mp4"));
@@ -292,14 +311,14 @@ class VideoServiceTest {
     }
 
     private void stubSuccessfulIngest(String youtubeId) {
-        when(videoRepository.existsByYoutubeId(youtubeId)).thenReturn(false);
+        when(videoRepository.existsByYoutubeIdAndWorkspaceId(youtubeId, WORKSPACE_ID)).thenReturn(false);
         when(ytDlpClient.fetchMetadata(anyString()))
                 .thenReturn(new YouTubeMetadata(youtubeId, "Spring Boot 4 in anger", 840, "your_javaguy"));
         when(videoRepository.save(any(Video.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private Video video(PipelineStatus status) {
-        return new Video(UUID.randomUUID(), "dQw4w9WgXcQ", URL, "Spring Boot 4 in anger", 840, "your_javaguy",
-                status, Instant.now(), null);
+        return new Video(UUID.randomUUID(), WORKSPACE_ID, "dQw4w9WgXcQ", URL, "Spring Boot 4 in anger", 840,
+                "your_javaguy", status, Instant.now(), null);
     }
 }

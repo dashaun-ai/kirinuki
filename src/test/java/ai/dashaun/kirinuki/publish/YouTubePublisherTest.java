@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.publish;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetSocketAddress;
@@ -123,7 +124,7 @@ class YouTubePublisherTest {
     }
 
     private Video video() {
-        return new Video(UUID.randomUUID(), "abc123", "https://example.com", "Test", 10, null,
+        return new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "abc123", "https://example.com", "Test", 10, null,
                 PipelineStatus.READY_TO_PUBLISH, Instant.now(), null);
     }
 }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="description" content="Sign in to your Kirinuki workspace."/>
+    <meta name="theme-color" content="#f4f1e9"/>
+    <title>Sign in — Kirinuki</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/auth.css}"/>
+</head>
+<body class="auth-body">
+<main class="auth-shell">
+    <section class="auth-story">
+        <a class="auth-brand" th:href="@{/}" aria-label="Kirinuki home"><span>切</span><strong>kirinuki<i>.</i></strong></a>
+        <div class="auth-story-copy">
+            <span class="auth-kicker">YOUR STORIES ARE WAITING</span>
+            <h1>Back to the<br/><em>good part.</em></h1>
+            <p>Your next strong clip is already inside the footage. Step back into your workspace and make it count.</p>
+        </div>
+        <div class="auth-quote"><span>“</span><p>Find the moment.<br/>Frame the story.<br/>Make it yours.</p></div>
+    </section>
+    <section class="auth-panel">
+        <div class="auth-form-wrap">
+            <a class="auth-mobile-brand" th:href="@{/}"><span>切</span> kirinuki.</a>
+            <span class="auth-eyebrow">WELCOME BACK</span>
+            <h2>Sign in to your studio</h2>
+            <p class="auth-intro">Pick up where your ideas left off.</p>
+            <div class="auth-alert success" th:if="${param.logout != null}" role="status">You have been signed out safely.</div>
+            <div class="auth-alert" th:if="${param.error != null}" role="alert">The email or password is incorrect. Please try again.</div>
+            <form method="post" th:action="@{/login}" class="auth-form">
+                <label for="username">Email address</label>
+                <input id="username" name="username" type="email" autocomplete="email" required autofocus placeholder="you@example.com"/>
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Your password"/>
+                <button class="auth-submit" type="submit">Open my studio <span aria-hidden="true">↗</span></button>
+            </form>
+            <p class="auth-switch">New to Kirinuki? <a th:href="@{/signup}">Create your workspace</a></p>
+        </div>
+        <a class="auth-back" th:href="@{/}">← Back to the landing page</a>
+    </section>
+</main>
+</body>
+</html>

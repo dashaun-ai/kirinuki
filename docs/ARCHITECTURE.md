@@ -4,8 +4,8 @@
 > moments, each with per-platform copy, parked for human review. **Publishing is optional** — the core
 > value is clip discovery and quality.
 
-**Status: as-built.** M1, M2, M3 and M4 ship; M5 (auth) and M6 (publishing) are not started. OCR is
-deliberately out of scope. Anything below marked *(not built)* is design intent, not code.
+**Status: as-built.** M1–M4 and the M5 account foundation ship; channel auto-ingest and M6 publishing are not
+started. OCR is deliberately out of scope. Anything below marked *(not built)* is design intent, not code.
 
 Four decisions define the shape:
 
@@ -77,7 +77,7 @@ flowchart TD
 | **Spring Boot 4 REST API** (Framework 7) | REST surface, business logic, hosts the orchestrator | ✅ |
 | **`PipelineOrchestrator`** | The state machine: Postgres-authoritative status, virtual-thread fan-out, artifact-keyed resume, startup recovery | ✅ |
 | **Spring AI** (`ChatClient`, structured output) | Scoring and content generation over an OpenAI-compatible endpoint | ✅ |
-| **PostgreSQL** + Flyway | `video` (metadata, status, `last_error`), `clip_review` (edits, decisions, `@Version`) | ✅ |
+| **PostgreSQL** + Flyway | `workspace`, `app_user`, `workspace_membership`, workspace-owned `video`, reviews and editor state | ✅ |
 | **Local filesystem** | The blackboard: source, audio, transcript, features, candidates, scores, clips | ✅ |
 | **`ProcessRunner`** | Every external binary: virtual-thread stream drains, per-tool timeout, descendant kill | ✅ |
 | **yt-dlp** · **FFmpeg** · **whisper-ctranslate2** | Acquisition, media transforms, ASR — external pinned binaries | ✅ |
@@ -86,7 +86,7 @@ flowchart TD
 | **GitHub Actions** | CI: test → build | ✅ |
 | **OpenCV visual analysis** | Face/speaker regions, mouth motion, screen-share regions, transitions | ✅ |
 | **OCR service** | Text extraction; screen/code analysis uses deterministic visual features instead | Out of scope |
-| **Spring Security** | Authentication, multi-user | ☐ M5 |
+| **Spring Security** | Form sessions, HTTP Basic API auth, CSRF, workspace isolation | ✅ |
 | **YouTube Data API** | Detect new uploads on a connected channel — *detection only*, yt-dlp still downloads (ADR-0004) | ☐ M5 |
 | **Publishing integrations** | YouTube · LinkedIn · TikTok · X · Instagram — OAuth, upload, metadata | ☐ M6 |
 
@@ -442,9 +442,21 @@ sub-score bars, edit/approve/reject/regenerate/download).
 
 **Errors** — two advices, deliberately. `GlobalExceptionHandler` is scoped
 `@RestControllerAdvice(annotations = RestController.class)` and returns RFC 9457 `ProblemDetail`;
-`DashboardExceptionHandler` is scoped to `DashboardController` and renders `dashboard-error.html`. A
-browser must never receive a raw ProblemDetail body. Both stay single-handler because `KirinukiException`
+`DashboardExceptionHandler` covers `DashboardController` and `EditorPageController` and renders
+`dashboard-error.html`. A browser must never receive a raw ProblemDetail body. Both stay single-handler because `KirinukiException`
 carries its own `HttpStatus` and title.
+
+**Accounts** — `/signup` creates a BCrypt-hashed user, workspace and owner membership, then establishes a
+server-side session. `/login` and `/logout` use Spring Security form authentication; existing API clients use
+HTTP Basic. The landing page, account pages, static assets, health/info and error dispatch are public;
+everything else requires authentication. Session-authenticated changes require CSRF; Basic API requests
+bypass that browser requirement. HTML failures redirect to `/login`, and non-HTML failures receive `401`. Production cookies are secure, HttpOnly and SameSite=Lax.
+
+`CurrentWorkspace` resolves the authenticated principal's single active workspace. `VideoService` scopes
+every public video and artifact operation, and review, designed-edit and editor services enforce the same
+boundary before accessing their own tables or files. Other workspaces receive `404`, and YouTube deduplication
+uses `(workspace_id, youtube_id)`. `V9` migrates existing videos to a legacy workspace adopted only by the
+first signup. Background pipelines, rendering and recovery deliberately use internal repository access.
 
 **Observability** — stages and external tools are wrapped in Micrometer `Observation`s, so one video is
 one trace: `kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`, exported
@@ -476,7 +488,8 @@ not installed just delays the same failure.
 blurred-fill layout is the deterministic fallback; speaker and code-aware cropping exist, but low-resolution
 sources still limit legibility. Screen classification is heuristic and needs real-video quality validation.
 
-**No authentication anywhere** (M5). Every endpoint and the whole dashboard are open.
+**Account administration.** Each account currently has one active workspace. Invitations, workspace switching,
+email verification, password reset, MFA and SSO are not built.
 
 **Unbounded downloads.** `DownloadStage` carries neither `@ConcurrencyLimit` nor `@Retryable`.
 

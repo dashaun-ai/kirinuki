@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.storage;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
@@ -99,7 +100,7 @@ class StorageMaintenanceIntegrationTest extends AbstractIntegrationTest {
 
     private Video video(PipelineStatus status) {
         String id = UUID.randomUUID().toString().substring(0, 11);
-        return videoRepository.save(new Video(UUID.randomUUID(), id, "https://youtu.be/" + id, "A talk", 840,
+        return videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, id, "https://youtu.be/" + id, "A talk", 840,
                 "your_javaguy", status, Instant.now(), null));
     }
 

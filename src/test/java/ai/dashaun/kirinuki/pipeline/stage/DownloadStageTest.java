@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.pipeline.stage;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -26,7 +27,7 @@ class DownloadStageTest {
     @Test
     void should_download_against_the_video_identity_and_keep_partial_files() {
         UUID videoId = UUID.randomUUID();
-        Video video = new Video(videoId, "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
+        Video video = new Video(videoId, LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
                 "your_javaguy", PipelineStatus.DOWNLOADING, Instant.now(), null);
         Path target = Path.of("source.part.mp4");
         when(storageService.temporaryFor(videoId.toString(), Artifacts.SOURCE)).thenReturn(target);
@@ -39,7 +40,7 @@ class DownloadStageTest {
 
     @Test
     void should_discard_stale_stream_partials_only_after_a_successful_commit() {
-        Video video = new Video(UUID.randomUUID(), "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
+        Video video = new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
                 "your_javaguy", PipelineStatus.DOWNLOADING, Instant.now(), null);
 
         stage.afterCommit(video);

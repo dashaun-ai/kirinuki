@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.review;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -95,7 +96,7 @@ class ClipReviewRepositoryIntegrationTest extends AbstractIntegrationTest {
 
     private UUID persistedVideo() {
         UUID videoId = UUID.randomUUID();
-        videoRepository.save(new Video(videoId, videoId.toString().substring(0, 11),
+        videoRepository.save(new Video(videoId, LEGACY_WORKSPACE_ID, videoId.toString().substring(0, 11),
                 "https://youtu.be/" + videoId.toString().substring(0, 11), "A talk", 840, "your_javaguy",
                 PipelineStatus.READY_FOR_REVIEW, Instant.now(), null));
         return videoId;

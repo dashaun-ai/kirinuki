@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.pipeline;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -38,7 +39,7 @@ class PipelineOrchestratorTest {
 
     @BeforeEach
     void setUp() {
-        video = new Video(UUID.randomUUID(), "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
+        video = new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ", "A talk", 840,
                 "your_javaguy", PipelineStatus.DOWNLOADING, Instant.now(), "previous failure");
         when(videoRepository.findById(video.getId())).thenReturn(Optional.of(video));
     }

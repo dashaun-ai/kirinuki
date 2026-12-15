@@ -9,6 +9,7 @@ Statuses: **Proposed** → **Accepted** → (later) **Superseded by ADR-XXXX** /
 | [0002](#adr-0002--spring-native-orchestration-drop-temporal) | Spring-native orchestration (drop Temporal) | 🟢 Accepted |
 | [0003](#adr-0003--youtube-ingest-via-yt-dlp) | YouTube ingest via yt-dlp | 🟢 Accepted |
 | [0004](#adr-0004--channel-auto-monitoring-poll-vs-push) | Channel auto-monitoring: poll vs. push | 🟢 Accepted (poll primary) |
+| [0006](#adr-0006--session-auth-and-workspace-ownership) | Session auth and workspace ownership | 🟢 Accepted |
 
 ---
 
@@ -195,4 +196,48 @@ the reconciliation backstop. It is deliberately not primary because it reintrodu
 - **Constrains:** detection latency is the poll interval (minutes, not seconds) — acceptable for a batch
   pipeline; requires OAuth scope for the user's channel.
 - **Trade-off vs push:** we accept small latency to avoid callback infrastructure and lease renewal.
+
+---
+
+## ADR-0006 — Session auth and workspace ownership
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Deciders:** your_javaguy
+- **Related:** [FRD](FRD.md#fr-auth--accounts--security) · [Architecture](ARCHITECTURE.md#interfaces)
+
+### Context
+
+Kirinuki is a server-rendered Thymeleaf application with long-running background media workflows and
+workspace-owned social credentials. A public deployment needs authentication before OAuth connections can
+be stored safely. JWT resource-server authentication would add token issuance, refresh and browser storage
+concerns without improving the existing same-origin dashboard.
+
+### Decision
+
+Use Spring Security with email/password authentication, BCrypt hashes and server-side HTTP sessions for the
+browser. Enable HTTP Basic for non-browser API clients, with HTTPS required outside local development. Keep
+CSRF enabled for session-authenticated changes, exclude Basic requests from that browser requirement, and use
+secure, HttpOnly, SameSite=Lax production cookies. HTML authentication failures redirect
+to the login page; non-HTML requests receive `401`.
+
+Introduce `Workspace` and `WorkspaceMembership` immediately. Signup creates an owner membership; each account
+currently has one active workspace. Videos carry `workspace_id`, and public service operations resolve the
+authenticated workspace before reading or mutating media, reviews, designed edits and editor projects.
+YouTube deduplication is per workspace. Background orchestration and recovery remain internal and do not
+depend on a request-bound security context.
+
+Migration `V9` assigns existing videos to a deterministic legacy workspace. Only the first registered
+account adopts it; later signups create independent workspaces. A database default keeps inserts from the
+previous application version assigned to that workspace during a rolling upgrade.
+
+### Consequences
+
+- **Enables:** secure same-origin sessions, workspace-owned social connections, per-workspace content and
+  future invitations without redesigning ownership.
+- **Constrains:** the current principal supports exactly one active workspace; workspace switching requires
+  an explicit follow-up. HTTP Basic credentials require TLS and are not intended for browser storage.
+- **Deferred:** email verification, password reset, MFA, SSO, invitations and advanced role administration.
+- **Internal boundary:** adding ownership must not introduce `SecurityContext` calls into pipeline stages or
+  background rendering threads.
 

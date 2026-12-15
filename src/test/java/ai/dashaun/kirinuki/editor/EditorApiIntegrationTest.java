@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.editor;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -57,7 +58,8 @@ class EditorApiIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void seedArtifacts() throws IOException {
-        videoId = videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ",
+        authenticateTestWorkspace();
+        videoId = videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ",
                 "https://youtu.be/dQw4w9WgXcQ", "Editor test", 840, "your_javaguy",
                 PipelineStatus.READY_FOR_REVIEW, Instant.now(), null)).getId();
         writeArtifact(Artifacts.SCORED, List.of(new ScoredCandidate(new Candidate(1, 10, 20, 0, 3, "hello world"),

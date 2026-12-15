@@ -25,6 +25,9 @@
                 <span class="dot"></span><span id="needReviewCount"></span>
             </span>
             <button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
+            <form method="post" th:action="@{/logout}">
+                <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
+            </form>
         </div>
     </div>
 </header>

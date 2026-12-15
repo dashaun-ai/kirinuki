@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.video;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
@@ -273,7 +274,7 @@ class VideoIngestIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Video persisted(PipelineStatus status) {
-        return videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ", URL, "Spring Boot 4 in anger", 840,
+        return videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ", URL, "Spring Boot 4 in anger", 840,
                 "your_javaguy", status, Instant.now(), null));
     }
 

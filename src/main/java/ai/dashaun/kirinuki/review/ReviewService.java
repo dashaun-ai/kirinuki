@@ -66,6 +66,7 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public List<ClipReviewResponse> review(UUID videoId) {
+        videoService.findById(videoId);
         Map<Integer, ScoredCandidate> scored = scoredByClipIndex(videoId);
         Map<Integer, EditPlan> plans = plansByClipIndex(videoId);
         Map<Integer, DesignedEdit> designed = designedByClipIndex(videoId);
@@ -76,6 +77,7 @@ public class ReviewService {
 
     @Transactional
     public ClipReviewResponse edit(UUID videoId, int clipIndex, EditClipContentRequest request) {
+        videoService.findById(videoId);
         ClipReview row = row(videoId, clipIndex);
         if (request.version() == null || !request.version().equals(row.getVersion())) {
             throw new StaleClipReviewException(videoId, clipIndex, null);
@@ -95,6 +97,7 @@ public class ReviewService {
 
     @Transactional
     public ClipReviewResponse decide(UUID videoId, int clipIndex, ReviewStatus status, Long version) {
+        videoService.findById(videoId);
         ClipReview row = row(videoId, clipIndex);
         if (version == null || !version.equals(row.getVersion())) {
             throw new StaleClipReviewException(videoId, clipIndex, null);
@@ -111,6 +114,7 @@ public class ReviewService {
 
     @Transactional
     public ClipReviewResponse regenerate(UUID videoId, int clipIndex, RegenerateFieldRequest request, Long version) {
+        videoService.findById(videoId);
         ClipReview row = row(videoId, clipIndex);
         if (version == null || !version.equals(row.getVersion())) {
             throw new StaleClipReviewException(videoId, clipIndex, null);

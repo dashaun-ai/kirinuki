@@ -8,8 +8,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
 
 import ai.dashaun.kirinuki.common.KirinukiException;
+import ai.dashaun.kirinuki.editor.EditorPageController;
 
-@ControllerAdvice(assignableTypes = DashboardController.class)
+@ControllerAdvice(assignableTypes = {DashboardController.class, EditorPageController.class})
 class DashboardExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardExceptionHandler.class);

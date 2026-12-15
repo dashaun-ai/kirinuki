@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.dashboard;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
@@ -22,7 +23,7 @@ class ProcessingPageIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_render_live_download_progress_and_cancellation_controls() {
-        Video video = videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ",
+        Video video = videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ",
                 "https://youtu.be/dQw4w9WgXcQ", "A talk", 840, "your_javaguy", PipelineStatus.DOWNLOADING,
                 Instant.now(), null));
         downloadProgressTracker.update(video.getId(), new DownloadProgress(1024, 4096L, 256.0, 12L, "137"));

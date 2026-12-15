@@ -17,7 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.storage.StorageService;
-import ai.dashaun.kirinuki.video.VideoRepository;
+import ai.dashaun.kirinuki.video.VideoService;
 
 @Service
 public class EditorAssetService {
@@ -28,17 +28,17 @@ public class EditorAssetService {
     private static final long MAX_FONT_BYTES = 20 * 1024 * 1024;
 
     private final StorageService storageService;
-    private final VideoRepository videoRepository;
+    private final VideoService videoService;
     private final FontMetadata fontMetadata;
 
-    public EditorAssetService(StorageService storageService, VideoRepository videoRepository,
-            FontMetadata fontMetadata) {
+    public EditorAssetService(StorageService storageService, VideoService videoService, FontMetadata fontMetadata) {
         this.storageService = storageService;
-        this.videoRepository = videoRepository;
+        this.videoService = videoService;
         this.fontMetadata = fontMetadata;
     }
 
     public List<AssetResponse> list(UUID videoId) {
+        videoService.findById(videoId);
         Path directory = storageService.resolve(videoId.toString(), "editor/assets");
         if (!Files.isDirectory(directory)) {
             return List.of();
@@ -54,9 +54,7 @@ public class EditorAssetService {
     }
 
     public AssetResponse upload(UUID videoId, MultipartFile file) {
-        if (!videoRepository.existsById(videoId)) {
-            throw new ai.dashaun.kirinuki.common.VideoNotFoundException(videoId);
-        }
+        videoService.findById(videoId);
         if (file == null || file.isEmpty() || file.getOriginalFilename() == null) {
             throw new InvalidProjectException("Choose a non-empty media or font file");
         }
@@ -94,21 +92,15 @@ public class EditorAssetService {
     }
 
     public Path resolve(UUID videoId, String filename) {
-        if (filename == null || !filename.matches("[A-Za-z0-9._-]+")) {
-            throw new InvalidProjectException("Invalid asset filename");
-        }
-        Path path = storageService.resolve(videoId.toString(), "editor/assets/" + filename);
-        if (!Files.isRegularFile(path)) {
-            throw new InvalidProjectException("Asset does not exist: " + filename);
-        }
-        return path;
+        videoService.findById(videoId);
+        return resolveInternal(videoId, filename);
     }
 
     public Path resolveReference(UUID videoId, String reference) {
         if (reference == null || !reference.startsWith("asset:")) {
             throw new InvalidProjectException("Invalid editor asset reference");
         }
-        return resolve(videoId, reference.substring("asset:".length()));
+        return resolveInternal(videoId, reference.substring("asset:".length()));
     }
 
     public Path resolveReference(UUID videoId, String reference, String expectedKind) {
@@ -134,8 +126,19 @@ public class EditorAssetService {
         return "image";
     }
 
+    private Path resolveInternal(UUID videoId, String filename) {
+        if (filename == null || !filename.matches("[A-Za-z0-9._-]+")) {
+            throw new InvalidProjectException("Invalid asset filename");
+        }
+        Path path = storageService.resolve(videoId.toString(), "editor/assets/" + filename);
+        if (!Files.isRegularFile(path)) {
+            throw new InvalidProjectException("Asset does not exist: " + filename);
+        }
+        return path;
+    }
+
     private AssetResponse response(UUID videoId, String filename) {
-        String family = kind(filename).equals("font") ? fontMetadata.family(resolve(videoId, filename)) : null;
+        String family = kind(filename).equals("font") ? fontMetadata.family(resolveInternal(videoId, filename)) : null;
         return new AssetResponse(filename, "/videos/" + videoId + "/editor/assets/" + filename, kind(filename), family);
     }
 

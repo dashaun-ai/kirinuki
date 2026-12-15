@@ -90,10 +90,23 @@ direnv allow                 # alternatively: source .envrc
 ./mvnw spring-boot:run
 ```
 
-Open **[localhost:8080](http://localhost:8080)** for the landing page, or go straight to
-**[localhost:8080/studio](http://localhost:8080/studio)**.
+Open **[localhost:8080](http://localhost:8080)** and create your account. The first signup adopts any
+videos migrated from an earlier unauthenticated installation; later signups receive independent workspaces.
+Use `/login` for subsequent visits and the studio's **Log out** action to end the session.
 
 The health endpoint is available at `http://localhost:8080/actuator/health`.
+
+## Accounts and workspace isolation
+
+Kirinuki uses Spring Security with BCrypt password hashes, server-side sessions, CSRF protection for
+session-authenticated changes, secure production cookies, and generic login failures. Basic-authenticated
+API requests bypass the browser CSRF requirement. Videos, media artifacts, reviews, designed edits, and
+finishing projects are scoped to the authenticated workspace. Background pipelines and recovery continue
+without requiring a browser session.
+
+Each account currently has one active workspace. Invitations, workspace switching, email verification,
+password reset, MFA, and SSO are intentionally separate follow-ups. API clients authenticate with HTTP
+Basic; use HTTPS outside local development.
 
 ## The finishing editor
 
@@ -114,22 +127,25 @@ output. New edits never silently replace an older successful export.
 ## API in a minute
 
 ```bash
+# Use the email and password created through /signup
+export KIRINUKI_AUTH="you@example.com:your-password"
+
 # Submit a video
-curl -X POST http://localhost:8080/videos \
+curl -u "$KIRINUKI_AUTH" -X POST http://localhost:8080/videos \
   -H "Content-Type: application/json" \
   -d '{"url":"https://youtu.be/..."}'
 
 # Check pipeline status and live download progress
-curl http://localhost:8080/videos/{id}
+curl -u "$KIRINUKI_AUTH" http://localhost:8080/videos/{id}
 
 # Resume a stalled stage
-curl -X POST http://localhost:8080/videos/{id}/advance
+curl -u "$KIRINUKI_AUTH" -X POST http://localhost:8080/videos/{id}/advance
 
 # Cancel an active download without discarding partial files
-curl -X POST http://localhost:8080/videos/{id}/cancel
+curl -u "$KIRINUKI_AUTH" -X POST http://localhost:8080/videos/{id}/cancel
 
 # Remove the video, its records, and its stored artifacts
-curl -X DELETE http://localhost:8080/videos/{id}
+curl -u "$KIRINUKI_AUTH" -X DELETE http://localhost:8080/videos/{id}
 ```
 
 Artifacts are available from `/transcript`, `/candidates`, `/scored`, `/clips`, and `/clips/{index}`

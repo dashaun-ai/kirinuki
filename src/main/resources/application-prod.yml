@@ -8,6 +8,12 @@ spring:
     username: ${DATABASE_USERNAME}
     password: ${DATABASE_PASSWORD}
 
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+
   ai:
     openai:
       api-key: ${OPENAI_API_KEY}

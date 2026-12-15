@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import ai.dashaun.kirinuki.account.CurrentWorkspace;
 import ai.dashaun.kirinuki.common.ArtifactNotFoundException;
 import ai.dashaun.kirinuki.common.DuplicateVideoException;
 import ai.dashaun.kirinuki.common.InvalidVideoUrlException;
@@ -40,21 +41,24 @@ public class VideoService {
     private final StorageMonitor storageMonitor;
     private final PipelineOrchestrator pipelineOrchestrator;
     private final DownloadProgressTracker downloadProgressTracker;
+    private final CurrentWorkspace currentWorkspace;
 
     public VideoService(VideoRepository videoRepository, YtDlpClient ytDlpClient, StorageService storageService,
             StorageMonitor storageMonitor, PipelineOrchestrator pipelineOrchestrator,
-            DownloadProgressTracker downloadProgressTracker) {
+            DownloadProgressTracker downloadProgressTracker, CurrentWorkspace currentWorkspace) {
         this.videoRepository = videoRepository;
         this.ytDlpClient = ytDlpClient;
         this.storageService = storageService;
         this.storageMonitor = storageMonitor;
         this.pipelineOrchestrator = pipelineOrchestrator;
         this.downloadProgressTracker = downloadProgressTracker;
+        this.currentWorkspace = currentWorkspace;
     }
 
     public VideoResponse ingest(String url) {
+        UUID workspaceId = currentWorkspace.id();
         String youtubeId = extractYoutubeId(url);
-        if (videoRepository.existsByYoutubeId(youtubeId)) {
+        if (videoRepository.existsByYoutubeIdAndWorkspaceId(youtubeId, workspaceId)) {
             throw new DuplicateVideoException(youtubeId);
         }
         storageMonitor.requireIngestCapacity();
@@ -62,12 +66,12 @@ public class VideoService {
         YouTubeMetadata metadata = ytDlpClient.fetchMetadata(url);
         UUID videoId = UUID.randomUUID();
 
-        Video video = new Video(videoId, metadata.youtubeId(), url, metadata.title(), metadata.durationSeconds(),
-                metadata.uploader(), PipelineStatus.DOWNLOADING, Instant.now(), null);
+        Video video = new Video(videoId, workspaceId, metadata.youtubeId(), url, metadata.title(),
+                metadata.durationSeconds(), metadata.uploader(), PipelineStatus.DOWNLOADING, Instant.now(), null);
         try {
             video = videoRepository.save(video);
         } catch (org.springframework.dao.DataIntegrityViolationException exception) {
-            if (videoRepository.existsByYoutubeId(youtubeId)) {
+            if (videoRepository.existsByYoutubeIdAndWorkspaceId(youtubeId, workspaceId)) {
                 throw new DuplicateVideoException(youtubeId);
             }
             throw exception;
@@ -79,17 +83,17 @@ public class VideoService {
 
     public VideoResponse findById(UUID videoId) {
         log.info("Finding video {}", videoId);
-        return videoRepository.findById(videoId)
-                .map(this::toResponse)
-                .orElseThrow(() -> new VideoNotFoundException(videoId));
+        return toResponse(video(videoId));
     }
 
     public List<VideoResponse> findAll() {
-        return videoRepository.findAll().stream().map(this::toResponse).toList();
+        return videoRepository.findAllByWorkspaceIdOrderByIngestedAtDesc(currentWorkspace.id()).stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     public VideoResponse advance(UUID videoId) {
-        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        Video video = video(videoId);
         if (!video.getStatus().isResumable()) {
             throw new VideoNotResumableException(videoId, video.getStatus().name());
         }
@@ -98,7 +102,7 @@ public class VideoService {
     }
 
     public void cancelDownload(UUID videoId) {
-        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        Video video = video(videoId);
         if (video.getStatus() != PipelineStatus.DOWNLOADING || video.getLastError() != null
                 || !pipelineOrchestrator.isInFlight(videoId)) {
             throw new VideoNotCancellableException(videoId);
@@ -107,7 +111,7 @@ public class VideoService {
     }
 
     public VideoResponse approveReview(UUID videoId) {
-        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        Video video = video(videoId);
         if (video.getStatus() != PipelineStatus.READY_FOR_REVIEW) {
             throw new ReviewNotReadyException(videoId, video.getStatus().name());
         }
@@ -119,7 +123,7 @@ public class VideoService {
 
     @Transactional
     public void delete(UUID videoId) {
-        Video video = videoRepository.findById(videoId).orElseThrow(() -> new VideoNotFoundException(videoId));
+        Video video = video(videoId);
         if (pipelineOrchestrator.isInFlight(videoId)) {
             throw new VideoDeletionInProgressException(videoId);
         }
@@ -138,13 +142,18 @@ public class VideoService {
     }
 
     public Path artifactPath(UUID videoId, String artifact) {
-        if (!videoRepository.existsById(videoId)) {
+        if (!videoRepository.existsByIdAndWorkspaceId(videoId, currentWorkspace.id())) {
             throw new VideoNotFoundException(videoId);
         }
         if (!storageService.exists(videoId.toString(), artifact)) {
             throw new ArtifactNotFoundException(videoId, artifact);
         }
         return storageService.resolve(videoId.toString(), artifact);
+    }
+
+    private Video video(UUID videoId) {
+        return videoRepository.findByIdAndWorkspaceId(videoId, currentWorkspace.id())
+                .orElseThrow(() -> new VideoNotFoundException(videoId));
     }
 
     private void deleteStoredData(UUID videoId) {

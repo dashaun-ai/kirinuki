@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.pipeline.stage;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,7 +33,7 @@ class VisualFeatureExtractionStageTest {
         String videoId = UUID.randomUUID().toString();
         Path source = storageService.prepareFor(videoId, Artifacts.SOURCE);
         Files.createFile(source);
-        Video video = new Video(UUID.fromString(videoId), "abc123", "https://example.com", "Test", 8, null,
+        Video video = new Video(UUID.fromString(videoId), LEGACY_WORKSPACE_ID, "abc123", "https://example.com", "Test", 8, null,
                 PipelineStatus.FEATURE_EXTRACTION, Instant.now(), null);
 
         stage.run(video);

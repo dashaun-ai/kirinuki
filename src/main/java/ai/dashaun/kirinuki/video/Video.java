@@ -9,12 +9,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
+@Table(name = "video")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -24,7 +26,10 @@ public class Video {
     @Id
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 16)
+    @Column(nullable = false)
+    private UUID workspaceId;
+
+    @Column(nullable = false, length = 16)
     private String youtubeId;
 
     @Column(nullable = false, length = 512)

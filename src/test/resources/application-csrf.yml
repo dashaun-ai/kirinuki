@@ -1,0 +1,3 @@
+kirinuki:
+  security:
+    csrf-enabled: true

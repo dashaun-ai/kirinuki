@@ -75,6 +75,26 @@ switching models is a YAML edit. This is what "model-agnostic" means in practice
 
 ---
 
+## `account/` — authentication and workspace ownership
+
+`AuthController` serves the branded login/signup pages and establishes a server-side session after signup.
+`AccountService` normalizes email addresses, validates password policy, hashes with BCrypt, and creates the
+owner membership. The first account adopts the deterministic legacy workspace created by `V9`; every later
+signup receives a new workspace.
+
+`AccountUserDetailsService` loads the single active workspace into `AccountPrincipal`. `CurrentWorkspace`
+resolves that principal for service-layer ownership checks. `VideoService` scopes ingestion, listing,
+artifacts and mutations; review, designed-edit and editor services apply the same boundary. Internal
+pipeline and rendering paths deliberately use repositories directly because no HTTP session exists there.
+
+`config/SecurityConfig` permits only the landing page, account pages, static assets, health/info and error
+dispatch. Browser sessions require CSRF for state changes; non-browser Basic API requests bypass CSRF and
+use HTTPS outside local development. HTML
+requests redirect to `/login`, while non-HTML API requests receive `401`. Production session cookies are
+secure, HttpOnly and SameSite=Lax.
+
+---
+
 ## `common/` — cross-cutting plumbing
 
 ### The exception hierarchy — one advice, many statuses

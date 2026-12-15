@@ -27,6 +27,7 @@ import ai.dashaun.kirinuki.scoring.ScoredCandidate;
 import ai.dashaun.kirinuki.storage.StorageService;
 import ai.dashaun.kirinuki.video.Video;
 import ai.dashaun.kirinuki.video.VideoRepository;
+import ai.dashaun.kirinuki.video.VideoService;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -43,13 +44,14 @@ public class EditorProjectService {
     private final StorageService storageService;
     private final ObjectMapper objectMapper;
     private final VideoRepository videoRepository;
+    private final VideoService videoService;
     private final EditorAssetService assetService;
     private final EditorExportService exportService;
 
     public EditorProjectService(ClipProjectRepository projectRepository, ProjectRevisionRepository revisionRepository,
             ProjectFactory projectFactory, ProjectValidator validator, DesignedEditRenderer renderer,
             StorageService storageService, ObjectMapper objectMapper, VideoRepository videoRepository,
-            EditorAssetService assetService, EditorExportService exportService) {
+            VideoService videoService, EditorAssetService assetService, EditorExportService exportService) {
         this.projectRepository = projectRepository;
         this.revisionRepository = revisionRepository;
         this.projectFactory = projectFactory;
@@ -58,12 +60,14 @@ public class EditorProjectService {
         this.storageService = storageService;
         this.objectMapper = objectMapper;
         this.videoRepository = videoRepository;
+        this.videoService = videoService;
         this.assetService = assetService;
         this.exportService = exportService;
     }
 
     @Transactional
     public ProjectResponse get(UUID videoId, int clipIndex) {
+        videoService.findById(videoId);
         ClipProject project = projectRepository.findByVideoIdAndClipIndex(videoId, clipIndex)
                 .orElseGet(() -> create(videoId, clipIndex));
         return response(project);
@@ -131,6 +135,7 @@ public class EditorProjectService {
     }
 
     public Path exportPath(UUID videoId, int clipIndex, Long requestedRevision) {
+        videoService.findById(videoId);
         return exportService.exportPath(videoId, clipIndex, requestedRevision);
     }
 
@@ -299,6 +304,7 @@ public class EditorProjectService {
     }
 
     private ClipProject required(UUID videoId, int clipIndex) {
+        videoService.findById(videoId);
         return projectRepository.findByVideoIdAndClipIndex(videoId, clipIndex)
                 .orElseThrow(() -> new ProjectNotFoundException(videoId, clipIndex));
     }

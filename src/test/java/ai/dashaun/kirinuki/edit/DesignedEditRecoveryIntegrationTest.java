@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.edit;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
@@ -74,7 +75,7 @@ class DesignedEditRecoveryIntegrationTest extends AbstractIntegrationTest {
 
     private Video video() {
         String id = UUID.randomUUID().toString().substring(0, 11);
-        return videoRepository.save(new Video(UUID.randomUUID(), id, "https://youtu.be/" + id, "A talk", 840,
+        return videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, id, "https://youtu.be/" + id, "A talk", 840,
                 "your_javaguy", PipelineStatus.READY_FOR_REVIEW, Instant.now(), null));
     }
 }

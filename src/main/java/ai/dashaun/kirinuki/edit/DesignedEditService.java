@@ -18,7 +18,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
+import ai.dashaun.kirinuki.account.CurrentWorkspace;
 import ai.dashaun.kirinuki.common.KirinukiException;
+import ai.dashaun.kirinuki.common.VideoNotFoundException;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.pipeline.Artifacts;
 import ai.dashaun.kirinuki.scoring.ScoredCandidate;
@@ -41,16 +43,18 @@ public class DesignedEditService {
     private final ObjectMapper objectMapper;
     private final KirinukiPipelineProperties properties;
     private final VideoRepository videoRepository;
+    private final CurrentWorkspace currentWorkspace;
 
     public DesignedEditService(DesignedEditRepository repository, DesignedEditRenderer renderer,
             StorageService storageService, ObjectMapper objectMapper, KirinukiPipelineProperties properties,
-            VideoRepository videoRepository) {
+            VideoRepository videoRepository, CurrentWorkspace currentWorkspace) {
         this.repository = repository;
         this.renderer = renderer;
         this.storageService = storageService;
         this.objectMapper = objectMapper;
         this.properties = properties;
         this.videoRepository = videoRepository;
+        this.currentWorkspace = currentWorkspace;
     }
 
     public void queueAutomaticRenders(UUID videoId) {
@@ -85,6 +89,7 @@ public class DesignedEditService {
     }
 
     public void render(UUID videoId, int clipIndex) {
+        requireAccess(videoId);
         DesignedEdit row = repository.findByVideoIdAndClipIndex(videoId, clipIndex)
                 .orElseThrow(() -> new DesignedEditNotFoundException(videoId, clipIndex));
         if (row.getStatus() == DesignedEditStatus.RENDERING || row.getStatus() == DesignedEditStatus.READY) {
@@ -94,6 +99,7 @@ public class DesignedEditService {
     }
 
     public void forceRender(UUID videoId, int clipIndex) {
+        requireAccess(videoId);
         DesignedEdit row = repository.findByVideoIdAndClipIndex(videoId, clipIndex)
                 .orElseThrow(() -> new DesignedEditNotFoundException(videoId, clipIndex));
         if (row.getStatus() == DesignedEditStatus.RENDERING) {
@@ -182,6 +188,7 @@ public class DesignedEditService {
     }
 
     public Path outputPath(UUID videoId, int clipIndex) {
+        requireAccess(videoId);
         return resolveOutputPath(videoId, clipIndex);
     }
 
@@ -193,13 +200,20 @@ public class DesignedEditService {
     }
 
     public boolean isReady(UUID videoId, int clipIndex) {
+        requireAccess(videoId);
         return repository.findByVideoIdAndClipIndex(videoId, clipIndex)
                 .map(row -> row.getStatus() == DesignedEditStatus.READY)
                 .orElse(false);
     }
 
     public List<DesignedEdit> findByVideoId(UUID videoId) {
+        requireAccess(videoId);
         return repository.findByVideoIdOrderByClipIndex(videoId);
+    }
+
+    private void requireAccess(UUID videoId) {
+        videoRepository.findByIdAndWorkspaceId(videoId, currentWorkspace.id())
+                .orElseThrow(() -> new VideoNotFoundException(videoId));
     }
 
     private List<ScoredCandidate> readScored(UUID videoId) {

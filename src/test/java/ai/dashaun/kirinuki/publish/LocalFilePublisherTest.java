@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.publish;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
@@ -89,7 +90,7 @@ class LocalFilePublisherTest {
     }
 
     private Video video(UUID id) {
-        return new Video(id, "abc123", "https://example.com", "Test", 10, null, PipelineStatus.READY_TO_PUBLISH,
+        return new Video(id, LEGACY_WORKSPACE_ID, "abc123", "https://example.com", "Test", 10, null, PipelineStatus.READY_TO_PUBLISH,
                 Instant.now(), null);
     }
 }

@@ -1,5 +1,6 @@
 package ai.dashaun.kirinuki.pipeline.stage;
 
+import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -55,7 +56,7 @@ class EditPlanningStageIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_write_edit_plans_and_advance_to_ready_for_review() throws IOException {
-        Video video = videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ",
+        Video video = videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ",
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Spring Boot 4 in anger", 840, "your_javaguy",
                 PipelineStatus.CONTENT_GENERATION, Instant.now(), null));
         writeContent(video.getId());
@@ -81,7 +82,7 @@ class EditPlanningStageIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_write_source_only_plan_when_client_fails() throws IOException {
-        Video video = videoRepository.save(new Video(UUID.randomUUID(), "dQw4w9WgXcQ",
+        Video video = videoRepository.save(new Video(UUID.randomUUID(), LEGACY_WORKSPACE_ID, "dQw4w9WgXcQ",
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Spring Boot 4 in anger", 840, "your_javaguy",
                 PipelineStatus.CONTENT_GENERATION, Instant.now(), null));
         writeContent(video.getId());

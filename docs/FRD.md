@@ -248,8 +248,10 @@ Closes the loop: **publish → measure → learn → influence next scoring & se
 
 | ID | Requirement |
 |---|---|
-| FR-AUTH-1 | API access MUST require authentication (JWT); a video and its clips MUST be scoped to their owner. |
+| FR-AUTH-1 | Browser access MUST use authenticated server-side sessions; API clients MAY use HTTP Basic over HTTPS. Videos, artifacts, reviews, editor projects and designed edits MUST be scoped to their workspace. |
 | FR-AUTH-2 | Platform credentials/tokens MUST be stored securely and never exposed to the client. |
+| FR-AUTH-3 | Users MUST be able to sign up, log in and log out. Passwords MUST be BCrypt-hashed, authentication failures MUST be generic, and state-changing browser requests MUST require CSRF protection. |
+| FR-AUTH-4 | Signup MUST create a workspace and owner membership. The first account MUST adopt existing migrated videos; later accounts MUST NOT gain access to them. Each account currently has exactly one active workspace. |
 
 ---
 
