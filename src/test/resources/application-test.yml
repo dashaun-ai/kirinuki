@@ -20,6 +20,8 @@ management:
         enabled: false
 
 kirinuki:
+  pipeline:
+    recovery-enabled: false
   security:
     csrf-enabled: false
   rate-limit:

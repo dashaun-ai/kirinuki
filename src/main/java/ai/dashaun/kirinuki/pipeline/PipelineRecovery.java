@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import ai.dashaun.kirinuki.video.Video;
 import ai.dashaun.kirinuki.video.VideoRepository;
 
 @Component
+@ConditionalOnProperty(prefix = "kirinuki.pipeline", name = "recovery-enabled", havingValue = "true", matchIfMissing = true)
 class PipelineRecovery {
 
     private static final Logger log = LoggerFactory.getLogger(PipelineRecovery.class);
