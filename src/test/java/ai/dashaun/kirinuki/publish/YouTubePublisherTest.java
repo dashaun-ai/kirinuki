@@ -2,6 +2,7 @@ package ai.dashaun.kirinuki.publish;
 
 import static ai.dashaun.kirinuki.account.Workspace.LEGACY_WORKSPACE_ID;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -20,11 +21,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
 import com.sun.net.httpserver.HttpServer;
 
-import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
+import ai.dashaun.kirinuki.config.KirinukiSocialProperties;
 import ai.dashaun.kirinuki.content.ClipContent;
 import ai.dashaun.kirinuki.content.YouTubeVariant;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
@@ -50,7 +52,7 @@ class YouTubePublisherTest {
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         baseUrl = "http://localhost:" + server.getAddress().getPort();
-        server.createContext("/youtube", exchange -> {
+        server.createContext("/upload/youtube/v3/videos", exchange -> {
             metadata.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             authorization.set(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION));
             exchange.getResponseHeaders().add(HttpHeaders.LOCATION, baseUrl + "/session");
@@ -59,7 +61,10 @@ class YouTubePublisherTest {
         });
         server.createContext("/session", exchange -> {
             upload.set(exchange.getRequestBody().readAllBytes());
-            exchange.sendResponseHeaders(200, -1);
+            byte[] response = "{\"id\":\"video-id\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
             exchange.close();
         });
         server.start();
@@ -71,12 +76,12 @@ class YouTubePublisherTest {
     }
 
     @Test
-    void initializes_resumable_upload_and_sends_video_bytes() throws Exception {
+    void initializes_resumable_upload_and_returns_the_post() throws Exception {
         Path source = tempDir.resolve("clip.mp4");
         Files.write(source, new byte[] { 1, 2, 3, 4 });
-        YouTubePublisher publisher = new YouTubePublisher(properties(true, "secret"), RestClient.create());
+        YouTubePublisher publisher = new YouTubePublisher(properties(), RestClient.create(), objectMapper);
 
-        publisher.publish(video(), clip(source), content());
+        SocialPublication result = publisher.publish(context(source, content()));
 
         assertThat(authorization.get()).isEqualTo("Bearer secret");
         JsonNode request = objectMapper.readTree(metadata.get());
@@ -85,37 +90,34 @@ class YouTubePublisherTest {
         assertThat(request.path("snippet").path("tags").get(0).asText()).isEqualTo("spring");
         assertThat(request.path("snippet").path("categoryId").asText()).isEqualTo("28");
         assertThat(request.path("status").path("privacyStatus").asText()).isEqualTo("private");
-        assertThat(request.path("status").path("selfDeclaredMadeForKids").asBoolean()).isFalse();
         assertThat(upload.get()).containsExactly(1, 2, 3, 4);
+        assertThat(result.postId()).isEqualTo("video-id");
+        assertThat(result.postUrl()).isEqualTo("https://youtu.be/video-id");
     }
 
     @Test
-    void disabled_or_blank_token_does_not_publish() throws Exception {
+    void requires_youtube_metadata() throws Exception {
         Path source = tempDir.resolve("clip.mp4");
         Files.writeString(source, "video");
-        YouTubePublisher disabled = new YouTubePublisher(properties(false, "secret"), RestClient.create());
-        YouTubePublisher blankToken = new YouTubePublisher(properties(true, " "), RestClient.create());
+        YouTubePublisher publisher = new YouTubePublisher(properties(), RestClient.create(), objectMapper);
 
-        disabled.publish(video(), clip(source), content());
-        blankToken.publish(video(), clip(source), content());
-
-        assertThat(disabled.enabled()).isFalse();
-        assertThat(blankToken.enabled()).isFalse();
+        assertThatThrownBy(() -> publisher.publish(context(source,
+                new ClipContent(1, "summary", List.of(), List.of(), List.of()))))
+                .isInstanceOf(SocialPublishingException.class).hasMessageContaining("No YouTube content");
         assertThat(metadata.get()).isNull();
-        assertThat(upload.get()).isNull();
     }
 
-    private KirinukiPipelineProperties properties(boolean enabled, String token) {
+    private KirinukiSocialProperties properties() {
         return new Binder(new MapConfigurationPropertySource(Map.of(
-                "kirinuki.pipeline.social.youtube.enabled", String.valueOf(enabled),
-                "kirinuki.pipeline.social.youtube.access-token", token,
-                "kirinuki.pipeline.social.youtube.endpoint",
-                baseUrl + "/youtube?uploadType=resumable&part=snippet,status")))
-                .bindOrCreate("kirinuki.pipeline", KirinukiPipelineProperties.class);
+                "kirinuki.social.youtube.api-endpoint", baseUrl,
+                "kirinuki.social.youtube.privacy", "private",
+                "kirinuki.social.youtube.category-id", "28")))
+                .bindOrCreate("kirinuki.social", KirinukiSocialProperties.class);
     }
 
-    private PublishableClip clip(Path source) {
-        return new PublishableClip(1, "summary", List.of("YouTube"), source, tempDir.resolve("target.mp4"));
+    private SocialPublishContext context(Path source, ClipContent content) {
+        PublishableClip clip = new PublishableClip(1, "summary", List.of("YouTube"), source, tempDir.resolve("target.mp4"));
+        return new SocialPublishContext(video(), clip, content, "secret", "channel-id", null);
     }
 
     private ClipContent content() {

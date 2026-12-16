@@ -4,8 +4,8 @@
 > moments, each with per-platform copy, parked for human review. **Publishing is optional** — the core
 > value is clip discovery and quality.
 
-**Status: as-built.** M1–M4 and M5 account security ship; channel auto-ingest and M6 publishing are not
-started. OCR is deliberately out of scope. Anything below marked *(not built)* is design intent, not code.
+**Status: as-built.** M1–M6 ship; channel auto-ingest is not started. OCR is deliberately out of scope.
+Anything below marked *(not built)* is design intent, not code.
 
 Four decisions define the shape:
 
@@ -88,7 +88,7 @@ flowchart TD
 | **OCR service** | Text extraction; screen/code analysis uses deterministic visual features instead | Out of scope |
 | **Spring Security** | Form sessions, HTTP Basic for non-MFA API clients, CSRF, verification/reset, TOTP MFA, persistent throttling and workspace isolation | ✅ |
 | **YouTube Data API** | Detect new uploads on a connected channel — *detection only*, yt-dlp still downloads (ADR-0004) | ☐ M5 |
-| **Publishing integrations** | YouTube · LinkedIn · TikTok · X · Instagram — OAuth, upload, metadata | ☐ M6 |
+| **Publishing integrations** | YouTube · LinkedIn · TikTok · X · Instagram — workspace OAuth, upload, metadata, scheduling and durable retry | ✅ |
 
 **Deliberately absent:** a message broker (artifact-keyed stages already give resume and independent
 retry) and a vector store / RAG layer (there is no retrieval requirement). Either can be added later
@@ -306,7 +306,9 @@ seeds review rows from this file, so a missing entry would make a rendered clip 
 the dashboard. Every clip failing throws.
 
 **Output:** `content.json` → `List<ClipContent>` of
-`{clipIndex, summary, keywords, tags, platforms:[{platform, title, caption, hashtags, callToAction}]}`.
+`{clipIndex, summary, keywords, tags, platforms:[...]}`. Each platform entry has a `shape` and its own fields:
+X tweet/thread/hashtags, YouTube title/description/SEO tags, LinkedIn post/carousel hook/hashtags/CTA, and
+TikTok-shaped caption/hook/hashtags for TikTok, Reels and Instagram.
 
 ### 8. Review — `READY_FOR_REVIEW`, and the pipeline stops
 
@@ -322,9 +324,9 @@ a form left open for minutes would still overwrite whatever landed in between. A
 not a `500`. `regenerate` deliberately runs outside a transaction: it makes N model calls between the
 read and the write, and `merge()` checks the version without pinning a connection for minutes.
 
-Approving the video moves it to `READY_TO_PUBLISH`, which **is** marked resumable although no stage
-declares it — deliberately, so the approved backlog drains automatically once a publish stage exists
-(M6). Until then each approved video costs one no-op write and one log line per restart.
+Approving the video moves it to `READY_TO_PUBLISH`. `PublishStage` copies the approved, current-revision
+clips locally and queues social jobs only for workspace connections whose auto-publish flag is enabled. The
+video then reaches `PUBLISHED`; each external destination keeps its own job status independently.
 
 ### 9. Finishing editor — versioned clip projects
 
@@ -361,6 +363,26 @@ B-roll plays in the draft preview with source narration. `EditorExportService` s
 matching the current project revision for publishing; stale, failed, missing or in-progress exports fail with
 an actionable message rather than silently publishing an older video.
 
+### 10. Social connections and publishing
+
+Owners connect YouTube, TikTok, LinkedIn, X and Instagram at `/connections/social`. OAuth state is bound to the
+session, workspace and a ten-minute expiry; X also uses PKCE. Access and refresh tokens are encrypted with a
+deployment-provided AES-256-GCM key. Auto-publish is disabled per connection by default. Disconnecting preserves
+job history and nulls the credential reference, preventing further use.
+
+Approved clips expose immediate and scheduled publishing in the dashboard. `PublishableClipFactory` is shared by
+local and social flows and calls `EditorExportService.currentForPublish`, so only the original or the successful
+export matching the current revision is eligible. `PublishJobService` snapshots content and source into a unique
+per-clip/platform `social_publish_job`. `SocialPostService` claims queued jobs atomically and executes them on
+virtual threads. Transient HTTP/network failures receive bounded exponential backoff; permanent failures retain
+an actionable error. Queued jobs can be cancelled, failed jobs retried, and stale processing jobs recovered.
+Provider ids, URLs and outcomes are visible per clip and never gate local downloads or other destinations.
+
+YouTube and TikTok upload directly, LinkedIn finalizes video parts before creating a post, and X uses chunked
+v2 media upload before creating a post. Instagram creates a Reel from a job-specific public media URL, polls
+processing and publishes the container. That URL requires public HTTPS `APP_BASE_URL`; the other providers do
+not. Provider app review, scopes, quotas and paid API tiers remain external prerequisites.
+
 ---
 
 ## Status model
@@ -379,7 +401,7 @@ stateDiagram-v2
     CLIP_RENDERING --> CONTENT_GENERATION
     CONTENT_GENERATION --> READY_FOR_REVIEW
     READY_FOR_REVIEW --> READY_TO_PUBLISH: creator approves
-    READY_TO_PUBLISH --> PUBLISHED: not built (M6)
+    READY_TO_PUBLISH --> PUBLISHED: local assets ready + automatic social jobs queued
     PUBLISHED --> [*]
 ```
 
@@ -502,6 +524,5 @@ multiple ffmpeg passes simultaneously. It serialises across videos, not within o
 
 - **Per-role models** — which local LLM and ASR model; driven by the quality gate and VRAM budget.
 - **Retention policy** — what "done" means for a processed video: keep clips and drop the source? TTL?
-- **Publishing scope** — which platforms first (M6).
 - **Message broker / vector store** — deliberately absent. The artifact-keyed stages already provide
   resume and independent retry, and there is no retrieval requirement. Add only on a concrete need.

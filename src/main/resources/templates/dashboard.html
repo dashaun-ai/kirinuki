@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}"/>
     <title th:text="'Review — ' + ${video.title}">Review</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -94,16 +96,21 @@
     const EDIT_ENABLED = [[${editEnabled}]];
     const EDIT_RENDERER = [[${editRenderer}]];
     const EDIT_MULTI_SPEAKER = [[${editMultiSpeaker}]];
+    const SOCIAL_CONNECTIONS = [[${socialConnections}]];
+    const INITIAL_PUBLICATIONS = [[${publications}]];
+    const CSRF_HEADER = document.querySelector('meta[name="_csrf_header"]')?.content;
+    const CSRF_TOKEN = document.querySelector('meta[name="_csrf"]')?.content;
 
-    const state = { clips: [], selected: 0, editing: false, activePlatform: 0, transcriptOpen: false, mutations: 0,
-        revision: 0 };
+    const state = { clips: [], publications: INITIAL_PUBLICATIONS, selected: 0, editing: false, activePlatform: 0,
+        transcriptOpen: false, mutations: 0, revision: 0 };
 
     const $ = id => document.getElementById(id);
     const esc = value => String(value ?? "").replace(/[&<>"']/g,
         c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     async function api(path, options = {}) {
-        const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+        const security = CSRF_HEADER ? { [CSRF_HEADER]: CSRF_TOKEN } : {};
+        const res = await fetch(path, { headers: { "Content-Type": "application/json", ...security }, ...options });
         if (res.status === 409) {
             showConflict();
             throw new Error("conflict");
@@ -383,6 +390,96 @@
         </div>`;
     }
 
+    function supports(platform, clip) {
+        const variants = clip.platforms || [];
+        if (platform === "YOUTUBE") return variants.some(p => p.shape === "youtube");
+        if (platform === "TIKTOK") return variants.some(p => p.shape === "tiktok" && p.platform.toLowerCase() === "tiktok");
+        if (platform === "LINKEDIN") return variants.some(p => p.shape === "linkedin");
+        if (platform === "X") return variants.some(p => p.shape === "x");
+        if (platform === "INSTAGRAM") return variants.some(p => p.shape === "tiktok" && ["instagram", "reels"].includes(p.platform.toLowerCase()));
+        return false;
+    }
+
+    function publicationLabel(job) {
+        if (job.status === "QUEUED" && job.scheduledAt && new Date(job.scheduledAt) > new Date()) {
+            return "Scheduled " + new Date(job.scheduledAt).toLocaleString();
+        }
+        if (job.status === "QUEUED" && job.attempts > 0) return "Retry queued";
+        return job.status.toLowerCase().replace(/^./, letter => letter.toUpperCase());
+    }
+
+    function publishingSection(clip) {
+        if (clip.status !== "APPROVED") return "";
+        const jobs = state.publications.filter(job => job.clipIndex === clip.clipIndex);
+        const connections = SOCIAL_CONNECTIONS.filter(connection => connection.connected && supports(connection.platform, clip));
+        const history = jobs.map(job => `
+            <div class="publication-row">
+                <div><strong>${esc(job.displayName)}</strong><span>${esc(publicationLabel(job))}${job.attempts ? " · attempt " + job.attempts : ""}</span></div>
+                <span class="pill ${job.status === "PUBLISHED" ? "pill--green" : job.status === "FAILED" ? "pill--red" : "pill--blue"}">${job.status}</span>
+                ${job.postUrl ? `<a class="publication-link" href="${esc(job.postUrl)}" target="_blank" rel="noopener noreferrer">Open post ↗</a>` : ""}
+                ${job.lastError ? `<p class="publication-error">${esc(job.lastError)}</p>` : ""}
+                <div class="publication-actions">
+                    ${job.status === "FAILED" || job.status === "CANCELLED" ? `<button class="btn btn-ghost btn-sm" data-retry-job="${job.id}">Retry</button>` : ""}
+                    ${job.status === "QUEUED" ? `<button class="btn btn-ghost btn-sm" data-cancel-job="${job.id}">Cancel</button>` : ""}
+                </div>
+            </div>`).join("");
+        const options = connections.map(connection => {
+            const existing = jobs.find(job => job.platform === connection.platform);
+            const unavailable = existing && ["QUEUED", "PROCESSING", "PUBLISHED"].includes(existing.status);
+            return `<option value="${connection.platform}" ${unavailable ? "disabled" : ""}>${esc(connection.displayName)} · ${esc(connection.accountName)}${unavailable ? " · " + existing.status.toLowerCase() : ""}</option>`;
+        }).join("");
+        const composer = connections.length ? `
+            <div class="publish-composer">
+                <label for="publishPlatform">Destination</label><select id="publishPlatform">${options}</select>
+                <label for="publishAt">Schedule for later <span>optional</span></label><input id="publishAt" type="datetime-local"/>
+                <div class="publish-buttons"><button class="btn btn-primary" id="publishNowBtn">Publish now</button><button class="btn btn-ghost" id="scheduleBtn">Schedule</button></div>
+                <p class="publish-consent">Publishing sends the current approved render and its edited metadata to the selected account.</p>
+            </div>` : `<div class="publish-empty">No connected destination has metadata for this clip. <a href="/connections/social">Manage social connections →</a></div>`;
+        return `<div class="card section-card publishing-card">
+            <div class="section-head"><h3>Social publishing</h3><span class="pill">Human approved</span></div>
+            <div class="de-sub">Post now or schedule independently. A provider failure never affects your local clip or other destinations.</div>
+            ${composer}${history}
+        </div>`;
+    }
+
+    async function loadPublications() {
+        const publications = await api("/videos/" + VIDEO_ID + "/publications");
+        state.publications = publications;
+        if (!state.editing) renderDetail();
+    }
+
+    async function publishClip(schedule) {
+        const clip = selected();
+        const platform = $("publishPlatform")?.value;
+        if (!platform) return;
+        const at = $("publishAt")?.value;
+        if (schedule && !at) {
+            $("publishAt")?.focus();
+            return;
+        }
+        const buttons = [$("publishNowBtn"), $("scheduleBtn")].filter(Boolean);
+        buttons.forEach(button => button.disabled = true);
+        try {
+            await api("/videos/" + VIDEO_ID + "/publications/" + clip.clipIndex, {
+                method: "POST",
+                body: JSON.stringify({ platform, scheduledAt: schedule ? new Date(at).toISOString() : null })
+            });
+            await loadPublications();
+        } catch (error) {
+            buttons.forEach(button => button.disabled = false);
+        }
+    }
+
+    async function retryPublication(jobId) {
+        await api("/videos/" + VIDEO_ID + "/publications/jobs/" + jobId + "/retry", { method: "POST" });
+        await loadPublications();
+    }
+
+    async function cancelPublication(jobId) {
+        await api("/videos/" + VIDEO_ID + "/publications/jobs/" + jobId, { method: "DELETE" });
+        await loadPublications();
+    }
+
     function renderDetail() {
         const clip = selected();
         if (!clip) {
@@ -424,6 +521,7 @@
                 <a class="btn-icon" href="${esc(clip.downloadUrl)}" download title="Download clip">⤓</a>
             </div>
             ${state.editing ? editMode(clip) : readMode(clip)}
+            ${publishingSection(clip)}
             ${designedSection(clip)}`;
 
         $("approveBtn").addEventListener("click", () => decide("approve"));
@@ -442,6 +540,14 @@
         if (renderDeBtn) renderDeBtn.addEventListener("click", renderDesigned);
         const reRenderDeBtn = $("reRenderDeBtn");
         if (reRenderDeBtn) reRenderDeBtn.addEventListener("click", reRenderDesigned);
+        const publishNowBtn = $("publishNowBtn");
+        if (publishNowBtn) publishNowBtn.addEventListener("click", () => publishClip(false));
+        const scheduleBtn = $("scheduleBtn");
+        if (scheduleBtn) scheduleBtn.addEventListener("click", () => publishClip(true));
+        document.querySelectorAll("[data-retry-job]").forEach(el =>
+            el.addEventListener("click", () => retryPublication(el.dataset.retryJob)));
+        document.querySelectorAll("[data-cancel-job]").forEach(el =>
+            el.addEventListener("click", () => cancelPublication(el.dataset.cancelJob)));
     }
 
     function renderAll() {
@@ -670,9 +776,12 @@
         if (state.clips.some(c => c.designedEditStatus === "QUEUED" || c.designedEditStatus === "RENDERING")) {
             load(true);
         }
+        if (state.publications.some(job => job.status === "QUEUED" || job.status === "PROCESSING")) {
+            loadPublications().catch(() => {});
+        }
     }, 5000);
 
-    load(false).catch(() => {
+    load(false).then(() => loadPublications()).catch(() => {
         $("detail").innerHTML = '<div class="loading-state">Could not load the review. Refresh to try again.</div>';
     });
 })();

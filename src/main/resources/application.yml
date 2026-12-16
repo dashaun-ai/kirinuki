@@ -121,3 +121,27 @@ kirinuki:
       max-shot-seconds: 6
       max-source-seconds: 12
       max-designed-ratio: 0.6
+  social:
+    base-url: ${APP_BASE_URL:http://localhost:8080}
+    token-encryption-key: ${SOCIAL_TOKEN_ENCRYPTION_KEY:}
+    poll-interval: ${SOCIAL_PUBLISH_POLL_INTERVAL:15s}
+    max-attempts: ${SOCIAL_PUBLISH_MAX_ATTEMPTS:5}
+    youtube:
+      client-id: ${SOCIAL_YOUTUBE_CLIENT_ID:}
+      client-secret: ${SOCIAL_YOUTUBE_CLIENT_SECRET:}
+      privacy: ${SOCIAL_YOUTUBE_PRIVACY:private}
+      category-id: ${SOCIAL_YOUTUBE_CATEGORY_ID:28}
+    tiktok:
+      client-id: ${SOCIAL_TIKTOK_CLIENT_ID:}
+      client-secret: ${SOCIAL_TIKTOK_CLIENT_SECRET:}
+      privacy: ${SOCIAL_TIKTOK_PRIVACY:SELF_ONLY}
+    linkedin:
+      client-id: ${SOCIAL_LINKEDIN_CLIENT_ID:}
+      client-secret: ${SOCIAL_LINKEDIN_CLIENT_SECRET:}
+      version: ${SOCIAL_LINKEDIN_VERSION:202602}
+    x:
+      client-id: ${SOCIAL_X_CLIENT_ID:}
+      client-secret: ${SOCIAL_X_CLIENT_SECRET:}
+    instagram:
+      client-id: ${SOCIAL_INSTAGRAM_CLIENT_ID:}
+      client-secret: ${SOCIAL_INSTAGRAM_CLIENT_SECRET:}

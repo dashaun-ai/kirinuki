@@ -75,7 +75,7 @@ Delivery is milestone-based; each milestone is independently useful.
 | **M3 — Full analysis** | ✅ done | Transcript, scene, audio and visual extractors + parallel fan-out/in | Richer, better-justified candidate scoring |
 | **M4 — Content & review** | ✅ done | Per-platform content generation + review dashboard (edit/approve/regenerate) | End-to-end creator workflow |
 | **M5 — Accounts & auto-ingest** | ◐ account security shipped | Signup/login, recovery, verification, MFA, invitations + workspace isolation; OAuth channel connect with **scheduled polling** remains | Secure multi-user foundation; hands-free ingest next |
-| **M6 — Publishing** | ☐ not started | Optional per-platform publishing, one platform at a time | Convenience layer; opt-in |
+| **M6 — Publishing** | ✅ done | Workspace OAuth, immediate/scheduled posts, auto-publish opt-in and durable per-platform jobs for YouTube, TikTok, LinkedIn, X and Instagram | Convenience layer; opt-in |
 | **M7 — Series packaging** *(future)* | ☐ not started | Group clips into ordered, themed release series ("Part 1/2/3") | Ship a narrative sequence, not just loose clips |
 | **M8 — Analytics learning loop** *(future)* | ☐ not started | Pull per-post performance stats → recommend what to make/post next → feed priors back into scoring | The pipeline learns what the audience loves |
 
@@ -84,9 +84,8 @@ on `FEATURE_EXTRACTION`. `visual-features.json` tracks speaker regions, screen-s
 over time and feeds scoring, diarization, scene analysis and content-aware reframing. OCR is deliberately
 out of scope; screen/code analysis is deterministic and does not depend on Tesseract.
 
-**M4 has one open gap** — FR-CONTENT-2 asks for platform-*shaped* variants ("X tweet + thread
-suggestion", "YouTube title + description + SEO tags"), but `PlatformVariant` is a single generic
-`(platform, title, caption, hashtags, callToAction)` applied to every platform.
+**M4 is complete** — content includes platform-shaped variants for X, YouTube, LinkedIn and
+TikTok/Reels/Instagram, with legacy generic JSON still readable.
 
 **M5 account security is shipped.** Signup, login/logout, verification, password reset, MFA, invitations,
 workspace switching and workspace-scoped data access are in place. External SSO is deferred; channel
@@ -127,4 +126,5 @@ monitoring remains separate work.
 3. Open a review dashboard showing ranked clips — each with preview, transcript, title, caption,
    hashtags, suggested platforms, and a confidence score.
 4. Edit, approve, reject, download, or regenerate any clip's title/caption.
-5. Optionally enable publishing per platform.
+5. Connect social accounts, publish immediately or schedule each approved clip, and optionally enable
+   per-platform auto-publish.

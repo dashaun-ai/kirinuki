@@ -41,8 +41,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/", "/login", "/signup", "/forgot-password",
                                 "/reset-password", "/verify-email", "/mfa", "/invitations/accept", "/error", "/css/**",
-                                "/js/**", "/images/**", "/favicon.ico", "/actuator/health", "/actuator/info")
+                                "/js/**", "/images/**", "/favicon.ico", "/public/media/**", "/actuator/health", "/actuator/info")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/connections/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/login", "/signup", "/forgot-password", "/reset-password",
                                 "/mfa").permitAll()
                         .requestMatchers(HttpMethod.POST, "/ingest", "/videos/**").hasAnyRole("OWNER", "EDITOR")

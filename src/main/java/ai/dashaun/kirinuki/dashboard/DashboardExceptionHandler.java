@@ -9,8 +9,9 @@ import org.springframework.web.servlet.ModelAndView;
 
 import ai.dashaun.kirinuki.common.KirinukiException;
 import ai.dashaun.kirinuki.editor.EditorPageController;
+import ai.dashaun.kirinuki.publish.SocialConnectionController;
 
-@ControllerAdvice(assignableTypes = {DashboardController.class, EditorPageController.class})
+@ControllerAdvice(assignableTypes = {DashboardController.class, EditorPageController.class, SocialConnectionController.class})
 class DashboardExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardExceptionHandler.class);
@@ -18,6 +19,11 @@ class DashboardExceptionHandler {
     @ExceptionHandler(KirinukiException.class)
     ModelAndView handleKirinuki(KirinukiException exception) {
         return errorView(exception.getStatus(), exception.getTitle(), exception.getMessage());
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ModelAndView handleAccessDenied(org.springframework.security.access.AccessDeniedException exception) {
+        return errorView(HttpStatus.FORBIDDEN, "Access denied", exception.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

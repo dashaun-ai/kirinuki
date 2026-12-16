@@ -16,6 +16,8 @@ import ai.dashaun.kirinuki.config.KirinukiPipelineProperties;
 import ai.dashaun.kirinuki.config.KirinukiPipelineProperties.Edit.Renderer;
 import ai.dashaun.kirinuki.edit.DesignedEditService;
 import ai.dashaun.kirinuki.pipeline.PipelineStatus;
+import ai.dashaun.kirinuki.publish.SocialConnectionService;
+import ai.dashaun.kirinuki.publish.SocialPostService;
 import ai.dashaun.kirinuki.review.ReviewService;
 import ai.dashaun.kirinuki.video.VideoResponse;
 import ai.dashaun.kirinuki.video.VideoService;
@@ -26,9 +28,11 @@ class DashboardControllerTest {
     private final ReviewService reviewService = mock(ReviewService.class);
     private final DesignedEditService designedEditService = mock(DesignedEditService.class);
     private final KirinukiPipelineProperties properties = mock(KirinukiPipelineProperties.class);
+    private final SocialConnectionService socialConnectionService = mock(SocialConnectionService.class);
+    private final SocialPostService socialPostService = mock(SocialPostService.class);
 
     private final DashboardController controller = new DashboardController(videoService, reviewService,
-            designedEditService, properties);
+            designedEditService, properties, socialConnectionService, socialPostService);
 
     private final UUID videoId = UUID.randomUUID();
 

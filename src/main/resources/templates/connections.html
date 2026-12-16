@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Social connections — Kirinuki</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/app.css}"/><link rel="stylesheet" th:href="@{/css/auth.css}"/>
+    <script th:src="@{/js/theme.js}" defer></script>
+</head>
+<body class="studio-body">
+<header class="topbar"><div class="topbar-inner">
+    <a class="brand" th:href="@{/}"><span class="brand-mark">切</span><span class="brand-name">kirinuki<span>.</span></span></a>
+    <span class="studio-nav-current">Social connections</span>
+    <div class="topbar-right"><a class="about-link" th:href="@{/studio}">Back to studio</a><button class="theme-toggle" type="button" aria-label="Toggle dark mode"></button></div>
+</div></header>
+<main class="page account-page">
+    <section class="account-heading"><span class="studio-eyebrow">DISTRIBUTION</span><h1>Your channels, your call.</h1>
+        <p>Connect each account once. Nothing posts until you approve a clip and choose a destination, or explicitly enable auto-publish.</p>
+    </section>
+    <div class="auth-alert success" th:if="${param.connected}" th:text="${param.connected[0] + ' connected.'}"></div>
+    <div class="auth-alert success" th:if="${param.updated}" th:text="${param.updated[0] + ' auto-publish preference saved.'}"></div>
+    <div class="auth-alert" th:if="${param.disconnected}" th:text="${param.disconnected[0] + ' disconnected.'}"></div>
+    <div class="social-grid">
+        <section class="account-card social-card" th:each="connection : ${connections}">
+            <div class="social-card-head"><div><span class="auth-eyebrow" th:text="${connection.platform.id()}">platform</span><h2 th:text="${connection.displayName}">Platform</h2></div>
+                <span class="pill" th:classappend="${connection.connected} ? 'pill--green'" th:text="${connection.connected ? 'Connected' : 'Not connected'}"></span></div>
+            <p th:if="${connection.connected}" th:text="'Posting as ' + ${connection.accountName}">Account</p>
+            <p th:unless="${connection.connected}" th:text="${connection.configured} ? 'Authorize Kirinuki to publish the clips you approve.' : 'Add the OAuth client credentials to this deployment before connecting.'">Setup</p>
+            <div th:if="${owner}" class="social-actions">
+                <a class="auth-submit auth-link-button" th:if="${connection.configured}" th:href="@{/connections/social/{platform}/connect(platform=${connection.platform.id()})}"><span th:text="${connection.connected} ? 'Reconnect account' : 'Connect account'"></span><span>↗</span></a>
+                <form th:if="${connection.connected}" method="post" th:action="@{/connections/social/{platform}/auto-publish(platform=${connection.platform.id()})}" class="social-auto-form">
+                    <label><input type="checkbox" th:checked="${connection.autoPublish}" onchange="this.nextElementSibling.value=this.checked; this.form.submit()"/> Auto-publish approved clips</label>
+                    <input type="hidden" name="enabled" value="false"/>
+                </form>
+                <form th:if="${connection.connected}" method="post" th:action="@{/connections/social/{platform}/disconnect(platform=${connection.platform.id()})}" onsubmit="return confirm('Disconnect this social account? Existing post history is kept.');">
+                    <button class="auth-secondary danger" type="submit">Disconnect</button>
+                </form>
+            </div>
+            <details class="auth-details"><summary>OAuth callback URL</summary><input class="mfa-uri" readonly th:value="${callbackUrls[connection.platform]}" onclick="this.select()"/></details>
+        </section>
+    </div>
+    <p class="social-footnote">Instagram requires a professional account and a public HTTPS <code>APP_BASE_URL</code>. Provider app review, API access, and paid plan requirements still apply.</p>
+</main>
+</body></html>

@@ -281,3 +281,43 @@ of the application until there is a concrete organizational requirement.
   interactive browser session.
 - **Operational boundary:** local email logging is for development only. Tokens and MFA secrets must not
   appear in application logs outside the explicit local mail provider.
+
+
+---
+
+## ADR-0008 — Workspace-owned durable social publishing
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Deciders:** your_javaguy
+- **Related:** [ADR-0006](#adr-0006--session-auth-and-workspace-ownership) · [FRD](FRD.md#fr-pub--publishing-optional-phased)
+
+### Context
+
+Publishing needs social credentials that are isolated per workspace and jobs that survive provider failures,
+restarts, and edited renders. Process-global access tokens cannot support independent workspaces. Synchronous
+provider calls in the pipeline also mix local asset completion with external availability and make retries hard
+to inspect.
+
+### Decision
+
+Use provider OAuth with session-backed state, PKCE where required, and AES-GCM encryption for stored access and
+refresh tokens. Owners manage connections. Auto-publish is disabled per connection until explicitly enabled.
+
+Snapshot approved content and the current valid render into a unique per-clip/platform database job. Execute
+immediate, scheduled and automatic posts through the same virtual-thread queue. Claim jobs atomically, retry
+transient failures with bounded exponential backoff, persist provider ids/URLs and errors, and recover stale
+processing rows. Local publishing succeeds independently of provider outcomes.
+
+Instagram uses a random job-specific public media URL because its API pulls video over HTTPS. All provider
+integrations use the existing Spring `RestClient`; no new library is introduced.
+
+### Consequences
+
+- **Enables:** five independent destinations, workspace isolation, immediate/scheduled publishing, durable retry,
+  inspectable post history and safe editor revisions.
+- **Constrains:** deployments need an encryption key and provider OAuth apps. Instagram additionally needs a
+  public HTTPS base URL. Provider approval, scopes, quotas and paid plans remain external prerequisites.
+- **Delivery boundary:** a unique job prevents accidental duplicate submissions, but an external provider cannot
+  offer transactional exactly-once delivery with the local database. Provider ids are persisted as soon as the
+  remote call returns.

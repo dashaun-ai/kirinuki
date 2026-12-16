@@ -23,18 +23,17 @@ in order: PRD → FRD → ARCHITECTURE → DECISIONS.
 
 ## Current state
 
-**M1–M4 and the M5 account foundation are complete.** A YouTube URL goes in, finished vertical clips come
-out with per-platform content, and the review dashboard edits/approves/regenerates them.
+**M1–M6 are complete.** A YouTube URL goes in, finished vertical clips come out with per-platform content,
+and the review dashboard edits, approves, schedules and publishes them to workspace-connected social accounts.
 
-- Spring Boot 4.1.0 / Java 25, package `ai.dashaun.kirinuki`. 218 main files, 75 test files
-  (417 unit + 85 integration).
+- Spring Boot 4.1.0 / Java 25, package `ai.dashaun.kirinuki`.
 - Spine: `KirinukiApplication`, `config/` (`KirinukiStorageProperties`, `KirinukiYtDlpProperties`,
-  `KirinukiPipelineProperties`), `storage/StorageService`, `common/` — base `KirinukiException` carries
+  `KirinukiPipelineProperties`, `KirinukiSocialProperties`), `storage/StorageService`, `common/` — base `KirinukiException` carries
   its `HttpStatus` + title, so each advice stays one handler method.
 - Two exception advices: `common/GlobalExceptionHandler` is
   `@RestControllerAdvice(annotations = RestController.class)` and returns `ProblemDetail`;
-  `dashboard/DashboardExceptionHandler` covers `DashboardController` and `EditorPageController` and renders
-  `dashboard-error.html`. A browser must never get a raw ProblemDetail body.
+  `dashboard/DashboardExceptionHandler` covers `DashboardController`, `EditorPageController` and
+  `SocialConnectionController` and renders `dashboard-error.html`. A browser must never get a raw ProblemDetail body.
 - `common/ProcessRunner` runs every external binary (yt-dlp, ffmpeg, whisper) with virtual-thread
   stream drains and a timeout. A missing binary throws `ToolNotAvailableException`, which is never
   retried.
@@ -48,8 +47,8 @@ out with per-platform content, and the review dashboard edits/approves/regenerat
   (`TranscriptionStage` ∥ `SceneExtractionStage` ∥ `AudioExtractionStage` ∥ `VisualFeatureExtractionStage`,
   all four on `FEATURE_EXTRACTION`) → (`SceneAnalysisStage` ∥ `SpeakerDiarizationStage`,
   both on `SCENE_ANALYSIS`) → `CandidateGenerationStage` →
-  `ScoreCandidatesStage` → `RenderClipsStage` →
-  `ContentGenerationStage`.
+  `ScoreCandidatesStage` → `RenderClipsStage` → `ContentGenerationStage` → `EditPlanningStage` → human review →
+  `PublishStage`.
 - Artifacts are written to a `.part` file and atomically committed by the orchestrator, so a killed
   subprocess never leaves a truncated file that `exists()` would trust. The marker goes **before** the
   extension (`audio.part.wav`) because ffmpeg and yt-dlp both derive the container from it.
@@ -73,8 +72,8 @@ out with per-platform content, and the review dashboard edits/approves/regenerat
 - Content generation is per clip and must never drop one — a failed call writes a blank `ClipContent`
   carrying the clip's suggested platforms, because `ReviewService` seeds review rows from
   `content.json` and a missing entry makes a rendered clip invisible forever.
-- Migrations run from `V1__video.sql` through `V10__account_lifecycle.sql`. Video deletion cascades
-  through reviews, designed edits, clip projects and project revisions. Later feature tables get `V<n>__`.
+- Migrations run from `V1__video.sql` through `V11__social_publishing.sql`. Video deletion cascades
+  through reviews, designed edits, clip projects, project revisions and social jobs. Later feature tables get `V<n>__`.
 - `account/` owns signup, BCrypt password hashing, session principals, hashed single-use lifecycle/invite
   tokens, persistent auth throttles, TOTP MFA and recovery codes, and workspace invitations/switching.
   External SSO is deferred. The first account adopts the migrated legacy workspace; later accounts create
@@ -83,6 +82,9 @@ out with per-platform content, and the review dashboard edits/approves/regenerat
   video/artifact/review/editor paths enforce the authenticated workspace at the service layer. Background
   pipeline/render/recovery code stays internal and does not depend on a request security context.
   MFA-enabled accounts cannot use HTTP Basic. Local account mail is logged; production uses SMTP.
+- Publication API under `/videos/{id}/publications`: `GET`, `POST /{clipIndex}` with `{platform, scheduledAt}`,
+  `POST /jobs/{jobId}/retry`, `DELETE /jobs/{jobId}`. Owners alone manage OAuth connections. Public
+  `/public/media/{jobId}/{token}` serves only active Instagram jobs with the exact encrypted random token.
 - Observability: stages and external tools are wrapped in Micrometer `Observation`s, so a video is one
   trace (`kirinuki.pipeline` → `kirinuki.stage` → `kirinuki.tool` / `spring_ai chat_client`) with
   timer metrics per stage and tool. Spring AI also emits `gen_ai_*` token and latency metrics.
@@ -129,8 +131,7 @@ gitignored; still prefer `git add -u` plus explicit paths over `git add -A`.
 
 ## Next feature
 
-M5 account security is shipped. Next is channel auto-ingest. M6 extends the workspace boundary to OAuth
-social connections and durable, per-platform publishing.
+M1–M6 are shipped. Next is channel auto-ingest, followed by series packaging and the analytics learning loop.
 
 - **M3 — full analysis**: transcript, scenes, audio and visual features fan out on virtual threads.
   `visual-features.json` contains timestamped face tracks, per-frame screen regions, screen-share state and
@@ -138,7 +139,7 @@ social connections and durable, per-platform publishing.
 - **M5 — accounts**: signup/login/logout, recovery, verification, MFA, invitations and workspace switching
   are built. Every account has a persisted active workspace. External SSO remains deferred.
 
-Content uses platform-shaped variants for X, YouTube, LinkedIn and TikTok/Shorts/Reels.
+Content uses platform-shaped variants for X, YouTube, LinkedIn and TikTok/Reels/Instagram.
 `PlatformVariantDeserializer` also reads the legacy generic `(platform, title, caption, hashtags,
 callToAction)` JSON so existing videos remain editable without regeneration.
 
@@ -146,10 +147,13 @@ Known limitation regardless: the source is a 720p screen-share, so a 9:16 crop g
 to 1080×1920. Centre-cropping slices code in half (proven), so the renderer uses a blurred fill with
 the video occupying ~40% of the frame. `render.zoom` trades dead space for cropped edges.
 
-Publishing is **M6**. `PublishStage` copies approved clips locally, then publishes matching clips to YouTube
-and TikTok when `kirinuki.pipeline.social.<platform>.enabled=true` and an access token is configured. Social
-publishing is disabled by default, and provider failures are recorded in the publish manifest without failing
-local publishing.
+Publishing is **M6 and built**. `/connections/social` manages workspace-owned OAuth connections. Access and
+refresh tokens are AES-GCM encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY`; auto-publish is off per connection.
+`PublishStage` copies approved current-revision clips locally and queues automatic jobs. `publish/` supports
+YouTube, TikTok, LinkedIn, X and Instagram with immediate/scheduled jobs, bounded transient retry, cancellation,
+restart recovery and persisted post ids/URLs/errors. Each video/clip/platform has one durable job. Instagram
+requires a professional account and public HTTPS `APP_BASE_URL` for its job-scoped media download. Provider
+failures do not roll back local clips or other destinations.
 
 The finishing editor lives at `/videos/{videoId}/clips/{clipIndex}/editor`. `editor/` owns the versioned
 `ProjectDocument`, atomic autosave revisions, assets and background exports. Shots separate timeline timing
@@ -175,6 +179,7 @@ its text and duration are editable, export duration grows accordingly, and its a
 - ADR-0004: channel auto-monitoring polls the uploads playlist (Data API detects, yt-dlp downloads);
   WebSub push deferred.
 - ADR-0006: browser sessions + HTTP Basic API auth, with workspace ownership enforced in services.
+- ADR-0008: encrypted workspace OAuth + durable per-platform social jobs; no new publishing dependency.
 - Undrafted (ADR-0005): ASR as a long-lived local service rather than a per-invocation subprocess, so
   the model stays warm. Local-only either way; this is cold vs warm, not hosted vs local.
 
@@ -182,10 +187,10 @@ its text and duration are editable, export duration grows accordingly, and its a
 
 ```bash
 docker compose up -d                                # Postgres + Grafana LGTM
-cp .envrc.example .envrc && direnv allow            # OPENAI_BASE_URL / OPENAI_API_KEY are required
-./mvnw spring-boot:run                              # :8080, `local` profile by default
+cp .envrc.example .envrc && direnv allow            # provider credentials are required
+./mvnw spring-boot:run                              # :8080, `deepseek` profile by default
 SPRING_PROFILES_ACTIVE=gpu ./mvnw spring-boot:run   # on the GPU box
-./mvnw clean verify                                 # 417 unit + 85 integration (needs Docker)
+./mvnw clean verify                                 # unit + integration suite (needs Docker)
 ```
 
 Landing page is `/`, library is `/studio`, health is `/actuator/health`, Grafana is on **`:3001`** (mapped from the container's

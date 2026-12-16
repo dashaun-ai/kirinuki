@@ -47,6 +47,8 @@ publishes until you approve it.
   and ETA, partial files survive retries, and active downloads can be cancelled cleanly.
 - **Your infrastructure, your choices** — local media storage, configurable AI providers, CPU or GPU
   transcription, and OpenTelemetry observability.
+- **Publish on your terms** — workspace-owned OAuth connections for YouTube, TikTok, LinkedIn, X, and
+  Instagram, with immediate posts, scheduling, per-platform auto-publish, retries, and visible post history.
 
 ## From source to story
 
@@ -117,6 +119,27 @@ to require verified email before password sign-in (the production default).
 
 API clients authenticate with HTTP Basic; use HTTPS outside local development. External SSO is deliberately
 deferred so the account flow stays focused on email/password authentication.
+
+## Social publishing
+
+Open **Social connections** in the studio to connect YouTube, TikTok, LinkedIn, X, or Instagram. OAuth
+credentials belong to the active workspace, and access/refresh tokens are encrypted with AES-GCM before
+storage. Owners manage connections; editors can publish approved clips. Auto-publish is off for every
+connection until an owner enables it.
+
+Approved clips can be published immediately or scheduled from the review dashboard. Each destination has an
+independent durable job, retry state, error, and returned post ID/URL. Disconnecting an account preserves post
+history but prevents its credentials from being reused. Only a successful editor export matching the current
+revision can be published.
+
+Set `SOCIAL_TOKEN_ENCRYPTION_KEY` to a Base64-encoded 32-byte key (`openssl rand -base64 32`) and provide
+`SOCIAL_<PLATFORM>_CLIENT_ID` and `SOCIAL_<PLATFORM>_CLIENT_SECRET` for each provider. Register the callback
+`APP_BASE_URL/connections/social/<platform>/callback` in that provider's developer console. YouTube privacy
+defaults to `private`; TikTok defaults to `SELF_ONLY` while the app is unaudited.
+
+Instagram requires a professional account and a public HTTPS `APP_BASE_URL` because Meta downloads the reel
+from Kirinuki's short-lived, job-specific media URL. Provider app review, scopes, quotas, and paid API plans
+remain external prerequisites.
 
 ## The finishing editor
 

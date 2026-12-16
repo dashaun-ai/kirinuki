@@ -61,6 +61,7 @@ up later.
 | `KirinukiStorageProperties` | `kirinuki.storage.*` | Filesystem root, free-space thresholds, cleanup schedule and temporary/orphan age limits. |
 | `KirinukiYtDlpProperties` | `kirinuki.yt-dlp.*` | The binary name and two timeouts (metadata, download). |
 | `KirinukiPipelineProperties` | `kirinuki.pipeline.*` | The big one: nested records for `media`, `asr`, `candidates`, `render`, `scoring`. Every tunable knob lives here. |
+| `KirinukiSocialProperties` | `kirinuki.social.*` | OAuth clients, public base URL, credential-encryption key, queue interval and retry limit. |
 | `OpenTelemetryLogbackInstaller` | — | Not config — a bean that wires the OpenTelemetry log appender into Logback at startup (see the observability note at the end). |
 
 **Why `@DefaultValue` matters here:** each nested record is annotated `@DefaultValue`. Without it, if a
@@ -94,8 +95,8 @@ authentication. `AccountSessionFilter` rejects stale sessions and Basic authenti
 `AuthThrottleService` persists failure windows. `AccountMailer` has explicit local logging and SMTP
 implementations. External SSO is deferred.
 
-`config/SecurityConfig` permits only public landing/auth pages, static assets, health/info and error
-dispatch. Browser sessions require CSRF for state changes; non-browser Basic API requests bypass CSRF and
+`config/SecurityConfig` permits public landing/auth pages, static assets, health/info, error dispatch and
+job-specific social media downloads. Browser sessions require CSRF for state changes; non-browser Basic API requests bypass CSRF and
 use HTTPS outside local development. HTML requests redirect to `/login`, while non-HTML API requests receive
 `401`. Production session cookies are secure, HttpOnly and SameSite=Lax.
 
@@ -351,6 +352,29 @@ Deterministic again. Turns the top-N scored candidates into finished MP4s.
 - **`ClipRenderer`** — for each scored candidate: write its subtitles, call `FfmpegClient.renderVertical`
   to produce the MP4, call `thumbnail` for the JPG, and collect a `Clip` entry. Writes the whole set as
   `clips.json` — the manifest the download endpoints serve.
+
+---
+
+## `publish/` — workspace connections and durable distribution
+
+`SocialConnectionController` and `SocialConnectionService` own provider authorization, session-backed OAuth
+state, PKCE for X, profile discovery, token refresh and owner-only connection management. `SocialTokenCipher`
+encrypts access tokens, refresh tokens and job media tokens with AES-GCM; ciphertext never becomes a UI model.
+`SocialConnectionView` exposes only connection status, account name and auto-publish preference.
+
+`PublishableClipFactory` is the single path from an approved review to a publishable MP4. It shares
+`EditorExportService.currentForPublish` with local and social publishing, so a stale or unfinished edit cannot
+be substituted. `PublishStage` performs local copies and delegates automatic social jobs to `SocialPostService`.
+Manual immediate and scheduled requests use that same queue through `SocialPublishController`.
+
+`PublishJobService` snapshots the selected source and edited content into `social_publish_job`, enforces one
+job per clip/platform, claims work atomically, and stores the returned post id/URL. `SocialPostService` executes
+jobs on virtual threads, retries transient HTTP/network failures with bounded backoff, and recovers stale
+processing rows after interruption. Provider failures stay independent from local assets and other platforms.
+
+`YouTubePublisher`, `TikTokPublisher`, `LinkedInPublisher`, `XPublisher` and `InstagramPublisher` implement the
+provider-specific upload and metadata calls. Instagram pulls a Reel through `PublishMediaController`, using an
+encrypted random token available only for an active job; a public HTTPS `APP_BASE_URL` is required.
 
 ---
 

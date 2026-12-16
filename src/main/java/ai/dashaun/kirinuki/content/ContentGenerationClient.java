@@ -32,7 +32,8 @@ public class ContentGenerationClient {
             - tags: 3-6 short lowercase hashtag words, without the leading '#'.
             - platforms: one entry per platform you are asked for, each with:
                 - platform: the platform name exactly as given.
-                - shape: one of x, youtube, linkedin, tiktok. Use tiktok for TikTok, Shorts and Reels.
+                - shape: one of x, youtube, linkedin, tiktok. Use youtube for YouTube and Shorts.
+                  Use tiktok for TikTok, Reels and Instagram.
 
                 For shape "x":
                 - tweet: a punchy post under 280 characters. One strong hook line.

@@ -36,3 +36,19 @@ export DATABASE_PASSWORD="kirinuki"
 # ---- OpenTelemetry (optional) ------------------------------------------------------------------
 # export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
 # export OTEL_TRACES_SAMPLING="1.0"
+
+# ---- Social publishing (optional; all connections are workspace-owned) --------------------------
+# export APP_BASE_URL="https://clips.example.com"
+# Generate with: openssl rand -base64 32
+# export SOCIAL_TOKEN_ENCRYPTION_KEY=""
+# export SOCIAL_YOUTUBE_CLIENT_ID=""
+# export SOCIAL_YOUTUBE_CLIENT_SECRET=""
+# export SOCIAL_TIKTOK_CLIENT_ID=""
+# export SOCIAL_TIKTOK_CLIENT_SECRET=""
+# export SOCIAL_LINKEDIN_CLIENT_ID=""
+# export SOCIAL_LINKEDIN_CLIENT_SECRET=""
+# export SOCIAL_X_CLIENT_ID=""
+# export SOCIAL_X_CLIENT_SECRET=""
+# export SOCIAL_INSTAGRAM_CLIENT_ID=""
+# export SOCIAL_INSTAGRAM_CLIENT_SECRET=""
+# Instagram also requires a public HTTPS APP_BASE_URL and a professional account.

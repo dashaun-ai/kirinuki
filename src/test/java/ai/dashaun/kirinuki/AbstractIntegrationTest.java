@@ -31,6 +31,8 @@ import ai.dashaun.kirinuki.account.WorkspaceRepository;
 import ai.dashaun.kirinuki.edit.DesignedEditRepository;
 import ai.dashaun.kirinuki.editor.ClipProjectRepository;
 import ai.dashaun.kirinuki.editor.ProjectRevisionRepository;
+import ai.dashaun.kirinuki.publish.PublishJobRepository;
+import ai.dashaun.kirinuki.publish.SocialConnectionRepository;
 import ai.dashaun.kirinuki.review.ClipReviewRepository;
 import ai.dashaun.kirinuki.video.VideoRepository;
 
@@ -86,9 +88,13 @@ public abstract class AbstractIntegrationTest {
     @Autowired private WorkspaceInvitationRepository invitationRepository;
     @Autowired private MfaRecoveryCodeRepository recoveryCodeRepository;
     @Autowired private AuthThrottleRepository authThrottleRepository;
+    @Autowired private PublishJobRepository publishJobRepository;
+    @Autowired private SocialConnectionRepository socialConnectionRepository;
 
     @BeforeEach
     void clearDatabase() {
+        publishJobRepository.deleteAll();
+        socialConnectionRepository.deleteAll();
         projectRevisionRepository.deleteAll();
         clipProjectRepository.deleteAll();
         clipReviewRepository.deleteAll();

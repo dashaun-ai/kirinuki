@@ -26,3 +26,6 @@ kirinuki:
     enabled: false
   storage:
     cleanup-enabled: false
+  social:
+    token-encryption-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+    poll-interval: 1h

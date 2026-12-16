@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ContentGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(ContentGenerator.class);
-    private static final List<String> DEFAULT_PLATFORMS = List.of("TikTok", "Shorts", "LinkedIn", "X");
+    private static final List<String> DEFAULT_PLATFORMS = List.of("TikTok", "YouTube", "LinkedIn", "X", "Instagram");
 
     private final ObjectMapper objectMapper;
     private final ContentGenerationClient contentClient;
@@ -73,7 +73,7 @@ public class ContentGenerator {
             case "x", "twitter" -> new XVariant(platform, "", "", List.of());
             case "youtube" -> new YouTubeVariant(platform, "", "", List.of());
             case "linkedin" -> new LinkedInVariant(platform, "", "", List.of(), "");
-            case "tiktok", "shorts", "reels" -> new TikTokVariant(platform, "", "", List.of());
+            case "tiktok", "shorts", "reels", "instagram" -> new TikTokVariant(platform, "", "", List.of());
             default -> new TikTokVariant(platform, "", "", List.of());
         };
     }

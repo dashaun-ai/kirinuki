@@ -26,6 +26,8 @@ import ai.dashaun.kirinuki.review.EditClipContentRequest;
 import ai.dashaun.kirinuki.review.RegenerateFieldRequest;
 import ai.dashaun.kirinuki.review.ReviewService;
 import ai.dashaun.kirinuki.review.ReviewStatus;
+import ai.dashaun.kirinuki.publish.SocialConnectionService;
+import ai.dashaun.kirinuki.publish.SocialPostService;
 import ai.dashaun.kirinuki.video.VideoResponse;
 import ai.dashaun.kirinuki.video.VideoService;
 
@@ -36,13 +38,18 @@ public class DashboardController {
     private final ReviewService reviewService;
     private final DesignedEditService designedEditService;
     private final KirinukiPipelineProperties properties;
+    private final SocialConnectionService socialConnectionService;
+    private final SocialPostService socialPostService;
 
     public DashboardController(VideoService videoService, ReviewService reviewService,
-            DesignedEditService designedEditService, KirinukiPipelineProperties properties) {
+            DesignedEditService designedEditService, KirinukiPipelineProperties properties,
+            SocialConnectionService socialConnectionService, SocialPostService socialPostService) {
         this.videoService = videoService;
         this.reviewService = reviewService;
         this.designedEditService = designedEditService;
         this.properties = properties;
+        this.socialConnectionService = socialConnectionService;
+        this.socialPostService = socialPostService;
     }
 
     @GetMapping("/")
@@ -75,6 +82,8 @@ public class DashboardController {
         model.addAttribute("editEnabled", properties.edit().enabled());
         model.addAttribute("editRenderer", properties.edit().renderer().name());
         model.addAttribute("editMultiSpeaker", properties.edit().multiSpeaker());
+        model.addAttribute("socialConnections", socialConnectionService.connections());
+        model.addAttribute("publications", socialPostService.list(videoId));
         return "dashboard";
     }
 
