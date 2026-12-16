@@ -20,7 +20,22 @@ class WorkspaceManagementIntegrationTest extends AbstractIntegrationTest {
     @Autowired private AppUserRepository users;
     @Autowired private AccountUserDetailsService userDetails;
     @Autowired private WorkspaceMembershipRepository memberships;
+    @Autowired private WorkspaceInvitationRepository invitations;
     @MockitoBean private AccountMailer mailer;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void should_consume_an_invitation_atomically() {
+        authenticate(TEST_EMAIL);
+        workspaces.invite("pending@example.com", WorkspaceRole.VIEWER);
+        WorkspaceInvitation invitation = invitations
+                .findByWorkspaceIdAndNormalizedEmailAndAcceptedAtIsNull(current().workspaceId(), "pending@example.com")
+                .getFirst();
+        java.time.Instant now = java.time.Instant.now();
+
+        assertThat(invitations.consume(invitation.getId(), now)).isEqualTo(1);
+        assertThat(invitations.consume(invitation.getId(), now)).isZero();
+    }
 
     @Test
     void should_invite_accept_and_switch_between_workspaces() {

@@ -89,11 +89,10 @@ pipeline and rendering paths deliberately use repositories directly because no H
 
 `AccountLifecycleService` issues and consumes hashed, expiring verification/reset tokens. `WorkspaceService`
 handles owner invitations, acceptance and switching. `MfaService` and `TotpService` implement authenticator
-enrollment and recovery codes; `AccountAuthenticationSuccessHandler` applies MFA after both password and
-SSO authentication. `AccountSessionFilter` rejects stale sessions and Basic authentication for MFA users.
-`AuthThrottleService` persists failure windows. `FederatedAccountProvisioner` links verified OAuth2/OIDC
-identities and creates workspaces for new users. `AccountMailer` has explicit local logging and SMTP
-implementations.
+enrollment and recovery codes; `AccountAuthenticationSuccessHandler` applies MFA after password
+authentication. `AccountSessionFilter` rejects stale sessions and Basic authentication for MFA users.
+`AuthThrottleService` persists failure windows. `AccountMailer` has explicit local logging and SMTP
+implementations. External SSO is deferred.
 
 `config/SecurityConfig` permits only public landing/auth pages, static assets, health/info and error
 dispatch. Browser sessions require CSRF for state changes; non-browser Basic API requests bypass CSRF and

@@ -115,11 +115,8 @@ mail server. Production uses SMTP and requires `APP_BASE_URL`, `MAIL_FROM`, and 
 STARTTLS, and optional `MAIL_USERNAME`/`MAIL_PASSWORD` are supported. Set `REQUIRE_VERIFIED_EMAIL=true`
 to require verified email before password sign-in (the production default).
 
-SSO is optional and uses Spring Security's standard OAuth2/OIDC client configuration. Configure providers
-under `spring.security.oauth2.client.registration.<id>.*` and `spring.security.oauth2.client.provider.<id>.*`;
-the provider must return `sub`, a verified `email`, and `email_verified=true`. Existing verified accounts
-are linked by email, while new identities receive a workspace. No SSO provider or credentials are enabled
-by default. API clients otherwise authenticate with HTTP Basic; use HTTPS outside local development.
+API clients authenticate with HTTP Basic; use HTTPS outside local development. External SSO is deliberately
+deferred so the account flow stays focused on email/password authentication.
 
 ## The finishing editor
 

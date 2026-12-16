@@ -111,11 +111,13 @@ public class WorkspaceService {
         if (!current.email().equals(invitation.getNormalizedEmail())) {
             throw new AccessDeniedException("Sign in with the invited email address");
         }
+        if (invitationRepository.consume(invitation.getId(), clock.instant()) != 1) {
+            throw new AccountActionException("This invitation is invalid or expired.");
+        }
         if (membershipRepository.findByUserIdAndWorkspaceId(current.userId(), invitation.getWorkspaceId()).isEmpty()) {
             membershipRepository.save(new WorkspaceMembership(UUID.randomUUID(), current.userId(),
                     invitation.getWorkspaceId(), invitation.getRole(), clock.instant()));
         }
-        invitation.setAcceptedAt(clock.instant());
         switchWorkspace(invitation.getWorkspaceId());
     }
 

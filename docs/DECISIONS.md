@@ -235,16 +235,17 @@ previous application version assigned to that workspace during a rolling upgrade
 
 - **Enables:** secure same-origin sessions, workspace-owned social connections, per-workspace content and
   future invitations without redesigning ownership.
-- **Constrains:** the current principal supports exactly one active workspace; workspace switching requires
-  an explicit follow-up. HTTP Basic credentials require TLS and are not intended for browser storage.
-- **Deferred:** email verification, password reset, MFA, SSO, invitations and advanced role administration.
+- **Constrains:** HTTP Basic credentials require TLS and are not intended for browser storage. MFA-enabled
+  accounts use interactive sessions instead, as specified by ADR-0007.
+- **Extended:** ADR-0007 adds verification, recovery, MFA, invitations and workspace switching. External SSO
+  and advanced role administration remain deferred.
 - **Internal boundary:** adding ownership must not introduce `SecurityContext` calls into pipeline stages or
   background rendering threads.
 
 
 ---
 
-## ADR-0007 — Account lifecycle, MFA and federated identity
+## ADR-0007 — Account lifecycle and MFA
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
@@ -254,8 +255,9 @@ previous application version assigned to that workspace during a rolling upgrade
 ### Context
 
 Public and multi-user use requires account recovery, email ownership proof, team onboarding and stronger
-authentication without coupling Kirinuki to one mail or identity vendor. These capabilities must preserve
-workspace isolation and survive restarts.
+authentication without coupling Kirinuki to one mail vendor. These capabilities must preserve workspace
+isolation and survive restarts. External SSO adds provider configuration and identity-linking complexity
+without a current product need, so it remains deferred.
 
 ### Decision
 
@@ -264,21 +266,18 @@ invitation links expire and are consumed once. Password reset rotates a per-user
 filter rejects sessions carrying an older stamp. Recovery responses remain generic, including when SMTP
 fails. Production uses SMTP through Spring Mail; local development logs account links deliberately.
 
-Persist the active workspace on the user. Owners invite editors or viewers, and only the matching verified
-account identity may accept. Authentication reloads the selected workspace rather than assuming exactly
-one membership. MFA uses interoperable six-digit SHA-1 TOTP with a 30-second period and one-time recovery
-codes. Password and OAuth2/OIDC success share the same five-minute MFA challenge. HTTP Basic is rejected
-for MFA-enabled accounts.
+Persist the active workspace on the user. Owners invite editors or read-only viewers, and only the matching
+account email may accept. Authentication reloads the selected workspace rather than assuming exactly one
+membership. MFA uses interoperable six-digit SHA-1 TOTP with a 30-second period and one-time recovery codes.
+Password success uses a five-minute MFA challenge. HTTP Basic is rejected for MFA-enabled accounts.
 
-Use Spring Security's standard OAuth2/OIDC client registrations. Federated identities are keyed by provider
-registration and subject; linking by email requires both the provider's verified-email claim and a verified
-local account. No provider is enabled by default. Persist authentication throttle counters in PostgreSQL so
-restarts do not reset them.
+Persist authentication throttle counters in PostgreSQL so restarts do not reset them. Keep external SSO out
+of the application until there is a concrete organizational requirement.
 
 ### Consequences
 
-- **Enables:** self-service recovery, team workspaces, authenticator-based MFA and provider-neutral SSO.
-- **Constrains:** production needs a public base URL and working SMTP; SSO providers must expose a verified
-  email claim. API clients for MFA accounts need an interactive browser session.
-- **Operational boundary:** local email logging is for development only. Tokens, MFA secrets and provider
-  credentials must not appear in application logs outside the explicit local mail provider.
+- **Enables:** self-service recovery, team workspaces and authenticator-based MFA with a simple login flow.
+- **Constrains:** production needs a public base URL and working SMTP. API clients for MFA accounts need an
+  interactive browser session.
+- **Operational boundary:** local email logging is for development only. Tokens and MFA secrets must not
+  appear in application logs outside the explicit local mail provider.

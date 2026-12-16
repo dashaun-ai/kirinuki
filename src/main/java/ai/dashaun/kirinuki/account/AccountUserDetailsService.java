@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccountUserDetailsService implements UserDetailsService {
-
     private final AppUserRepository userRepository;
     private final WorkspaceMembershipRepository membershipRepository;
     private final WorkspaceRepository workspaceRepository;
@@ -36,21 +35,19 @@ public class AccountUserDetailsService implements UserDetailsService {
         if (requireVerifiedEmail && !user.isEmailVerified()) {
             throw new org.springframework.security.authentication.DisabledException("Email verification required");
         }
-        return principalFor(user, user.getActiveWorkspaceId(), MapView.empty());
+        return principalFor(user, user.getActiveWorkspaceId());
     }
 
     @Transactional(readOnly = true)
     public AccountPrincipal loadUser(UUID userId, UUID workspaceId) {
         AppUser user = userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
-        return principalFor(user, workspaceId, MapView.empty());
+        return principalFor(user, workspaceId);
     }
 
-    AccountPrincipal principalFor(AppUser user, UUID requestedWorkspaceId, MapView federation) {
+    private AccountPrincipal principalFor(AppUser user, UUID requestedWorkspaceId) {
         List<WorkspaceMembership> memberships = membershipRepository.findByUserIdOrderByCreatedAtAsc(user.getId());
-        if (memberships.isEmpty()) {
-            throw new UsernameNotFoundException("Account has no workspace");
-        }
+        if (memberships.isEmpty()) throw new UsernameNotFoundException("Account has no workspace");
         WorkspaceMembership membership = memberships.stream()
                 .filter(candidate -> candidate.getWorkspaceId().equals(requestedWorkspaceId))
                 .findFirst().orElse(memberships.getFirst());
@@ -58,17 +55,10 @@ public class AccountUserDetailsService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("Account workspace not found"));
         return new AccountPrincipal(user.getId(), workspace.getId(), user.getDisplayName(), workspace.getName(),
                 user.getNormalizedEmail(), user.getPasswordHash(), membership.getRole(), user.isEmailVerified(),
-                user.isMfaEnabled(), user.getSecurityStamp(), federation.attributes(), federation.idToken(),
-                federation.userInfo());
+                user.isMfaEnabled(), user.getSecurityStamp());
     }
 
     private String normalize(String email) {
         return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-    }
-
-    record MapView(java.util.Map<String, Object> attributes,
-            org.springframework.security.oauth2.core.oidc.OidcIdToken idToken,
-            org.springframework.security.oauth2.core.oidc.OidcUserInfo userInfo) {
-        static MapView empty() { return new MapView(java.util.Map.of(), null, null); }
     }
 }

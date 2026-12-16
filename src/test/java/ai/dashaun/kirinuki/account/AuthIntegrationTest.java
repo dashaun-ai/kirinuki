@@ -155,6 +155,27 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void should_rotate_the_session_when_signup_authenticates_a_new_account() throws Exception {
+        var existing = new org.springframework.mock.web.MockHttpSession();
+        String originalId = existing.getId();
+
+        var result = mockMvc.perform(post("/signup")
+                        .session(existing)
+                        .with(csrf())
+                        .param("displayName", "New Creator")
+                        .param("email", "new@example.com")
+                        .param("password", "a-long-password-42")
+                        .param("confirmPassword", "a-long-password-42")
+                        .param("workspaceName", "New workspace"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/studio"))
+                .andExpect(authenticated().withUsername("new@example.com"))
+                .andReturn();
+
+        assertThat(result.getRequest().getSession(false).getId()).isNotEqualTo(originalId);
+    }
+
     private void assertThatAccountExists(String email) {
         org.assertj.core.api.Assertions.assertThat(userRepository.findByNormalizedEmail(email)).isPresent();
     }

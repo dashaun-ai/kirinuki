@@ -31,16 +31,18 @@ public class MfaService {
     }
 
     @Transactional
-    public MfaEnrollment beginEnrollment(UUID userId) {
+    public MfaEnrollment beginEnrollment(UUID userId, String password) {
         AppUser user = userRepository.findById(userId).orElseThrow();
+        requirePassword(user, password);
         if (user.isMfaEnabled()) throw new AccountActionException("MFA is already enabled.");
         if (user.getMfaSecret() == null) user.setMfaSecret(totp.newSecret());
         return new MfaEnrollment(user.getMfaSecret(), totp.enrollmentUri(user.getEmail(), user.getMfaSecret()));
     }
 
     @Transactional
-    public List<String> enable(UUID userId, String code) {
+    public List<String> enable(UUID userId, String password, String code) {
         AppUser user = userRepository.findById(userId).orElseThrow();
+        requirePassword(user, password);
         if (!totp.verify(user.getMfaSecret(), code)) throw new AccountActionException("Enter a valid 6-digit code.");
         user.setMfaEnabled(true);
         recoveryRepository.deleteByUserId(userId);
@@ -54,16 +56,20 @@ public class MfaService {
         return recoveryCodes;
     }
 
+    private void requirePassword(AppUser user, String password) {
+        if (password == null || password.isBlank() || !passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw new AccountActionException("Enter your current password.");
+        }
+    }
+
     @Transactional
     public void disable(UUID userId, String credential) {
-        AppUser user = userRepository.findById(userId).orElseThrow();
-        boolean verified = passwordEncoder.matches(credential, user.getPasswordHash()) || totp.verify(user.getMfaSecret(), credential);
-        if (!verified) {
-            var recovery = recoveryRepository.findByUserIdAndCodeHashAndUsedAtIsNull(userId,
-                    tokens.hash(normalizeRecovery(credential)));
-            verified = recovery.isPresent();
-            recovery.ifPresent(value -> value.setUsedAt(clock.instant()));
+        if (credential == null || credential.isBlank()) {
+            throw new AccountActionException("Enter your password, a valid authenticator code, or a recovery code.");
         }
+        AppUser user = userRepository.findById(userId).orElseThrow();
+        boolean verified = passwordEncoder.matches(credential, user.getPasswordHash()) || totp.verify(user.getMfaSecret(), credential)
+                || consumeRecoveryCode(userId, credential);
         if (!verified) {
             throw new AccountActionException("Enter your password, a valid authenticator code, or a recovery code.");
         }
@@ -80,11 +86,11 @@ public class MfaService {
 
     @Transactional
     public boolean useRecoveryCode(UUID userId, String code) {
-        if (code == null || code.isBlank()) return false;
-        var recovery = recoveryRepository.findByUserIdAndCodeHashAndUsedAtIsNull(userId,
-                tokens.hash(normalizeRecovery(code)));
-        recovery.ifPresent(value -> value.setUsedAt(clock.instant()));
-        return recovery.isPresent();
+        return code != null && !code.isBlank() && consumeRecoveryCode(userId, code);
+    }
+
+    private boolean consumeRecoveryCode(UUID userId, String code) {
+        return recoveryRepository.consume(userId, tokens.hash(normalizeRecovery(code)), clock.instant()) == 1;
     }
 
     private String randomCode() {

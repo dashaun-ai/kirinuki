@@ -1,8 +1,12 @@
 package ai.dashaun.kirinuki.account;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,5 +35,30 @@ class AuthThrottlingIntegrationTest extends AbstractIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(throttles.findAll()).singleElement()
                 .satisfies(value -> org.assertj.core.api.Assertions.assertThat(value.getLockedUntil()).isNotNull());
         mvc.perform(formLogin().user(TEST_EMAIL).password(TEST_PASSWORD)).andExpect(redirectedUrl("/login?locked"));
+    }
+
+    @Test
+    void should_throttle_verification_email_resends() throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/account/email/resend").with(httpBasic(TEST_EMAIL, TEST_PASSWORD)))
+                    .andExpect(redirectedUrl("/account?sent"));
+        }
+
+        mvc.perform(post("/account/email/resend").with(httpBasic(TEST_EMAIL, TEST_PASSWORD)))
+                .andExpect(redirectedUrl("/account?throttled"));
+    }
+
+    @Test
+    void should_throttle_invitation_emails() throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/account/invitations").with(httpBasic(TEST_EMAIL, TEST_PASSWORD))
+                            .param("email", "person" + attempt + "@example.com").param("role", "VIEWER"))
+                    .andExpect(redirectedUrl("/account?invited"));
+        }
+
+        mvc.perform(post("/account/invitations").with(httpBasic(TEST_EMAIL, TEST_PASSWORD))
+                        .param("email", "third@example.com").param("role", "VIEWER"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("error", "Too many attempts. Please wait before trying again."));
     }
 }

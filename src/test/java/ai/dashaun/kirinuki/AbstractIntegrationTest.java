@@ -22,7 +22,6 @@ import ai.dashaun.kirinuki.account.AccountUserDetailsService;
 import ai.dashaun.kirinuki.account.AccountTokenRepository;
 import ai.dashaun.kirinuki.account.AppUserRepository;
 import ai.dashaun.kirinuki.account.AuthThrottleRepository;
-import ai.dashaun.kirinuki.account.FederatedIdentityRepository;
 import ai.dashaun.kirinuki.account.MfaRecoveryCodeRepository;
 import ai.dashaun.kirinuki.account.SignupForm;
 import ai.dashaun.kirinuki.account.WorkspaceInvitationRepository;
@@ -85,7 +84,6 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired private AccountTokenRepository accountTokenRepository;
     @Autowired private WorkspaceInvitationRepository invitationRepository;
-    @Autowired private FederatedIdentityRepository federatedIdentityRepository;
     @Autowired private MfaRecoveryCodeRepository recoveryCodeRepository;
     @Autowired private AuthThrottleRepository authThrottleRepository;
 
@@ -99,7 +97,6 @@ public abstract class AbstractIntegrationTest {
         recoveryCodeRepository.deleteAll();
         invitationRepository.deleteAll();
         accountTokenRepository.deleteAll();
-        federatedIdentityRepository.deleteAll();
         authThrottleRepository.deleteAll();
         membershipRepository.deleteAll();
         userRepository.deleteAll();

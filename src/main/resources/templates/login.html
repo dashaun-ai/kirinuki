@@ -41,10 +41,6 @@
                 <button class="auth-submit" type="submit">Open my studio <span aria-hidden="true">↗</span></button>
                 <p class="auth-password-note"><a th:href="@{/forgot-password}">Forgot your password?</a></p>
             </form>
-            <div class="sso-section" th:if="${ssoProviders != null and !ssoProviders.isEmpty()}">
-                <p class="auth-password-note">Or continue with single sign-on</p>
-                <a class="auth-secondary sso-link" th:each="provider : ${ssoProviders}" th:href="@{/oauth2/authorization/{provider}(provider=${provider})}" th:text="'Continue with ' + ${provider}"></a>
-            </div>
             <p class="auth-switch">New to Kirinuki? <a th:href="@{/signup}">Create your workspace</a></p>
         </div>
         <a class="auth-back" th:href="@{/}">← Back to the landing page</a>

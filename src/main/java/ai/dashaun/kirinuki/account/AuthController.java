@@ -4,10 +4,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -21,23 +18,16 @@ public class AuthController {
     private final AccountService accountService;
     private final AccountLifecycleService lifecycleService;
     private final AccountProperties properties;
-    private final ObjectProvider<ClientRegistrationRepository> clientRegistrations;
 
     public AuthController(AccountService accountService, AccountLifecycleService lifecycleService,
-            AccountProperties properties, ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
+            AccountProperties properties) {
         this.accountService = accountService;
         this.lifecycleService = lifecycleService;
         this.properties = properties;
-        this.clientRegistrations = clientRegistrations;
     }
 
     @GetMapping("/login")
-    public String login(@AuthenticationPrincipal AccountPrincipal account, Model model) {
-        if (clientRegistrations.getIfAvailable() instanceof InMemoryClientRegistrationRepository registrations) {
-            java.util.List<String> providers = new java.util.ArrayList<>();
-            registrations.forEach(registration -> providers.add(registration.getRegistrationId()));
-            model.addAttribute("ssoProviders", providers);
-        }
+    public String login(@AuthenticationPrincipal AccountPrincipal account) {
         return account == null ? "login" : "redirect:/studio";
     }
 
@@ -66,6 +56,7 @@ public class AuthController {
         }
         if (properties.requireVerifiedEmail()) return "redirect:/login?verification";
         request.login(form.getEmail(), form.getPassword());
+        request.changeSessionId();
         return "redirect:/studio";
     }
 

@@ -40,16 +40,6 @@ CREATE INDEX idx_workspace_invitation_workspace ON workspace_invitation(workspac
 CREATE UNIQUE INDEX uk_workspace_invitation_pending_email
     ON workspace_invitation(workspace_id, normalized_email) WHERE accepted_at IS NULL;
 
-CREATE TABLE federated_identity (
-    id UUID PRIMARY KEY,
-    registration_id VARCHAR(100) NOT NULL,
-    subject VARCHAR(255) NOT NULL,
-    user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT uk_federated_identity_provider_subject UNIQUE (registration_id, subject),
-    CONSTRAINT uk_federated_identity_user_provider UNIQUE (user_id, registration_id)
-);
-
 CREATE TABLE mfa_recovery_code (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
